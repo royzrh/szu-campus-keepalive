@@ -79,7 +79,7 @@ class WindowsLauncherTests(unittest.TestCase):
         while time.monotonic() < until:
             try:
                 return json.loads((self.folder / 'probe.json').read_text(encoding='utf-8'))
-            except (FileNotFoundError, json.JSONDecodeError):
+            except (FileNotFoundError, PermissionError, json.JSONDecodeError):
                 time.sleep(0.05)
         output = (self.folder / 'launcher-output.txt').read_bytes().decode('utf-8', errors='replace')
         log = self.folder / 'data' / 'launcher.log'

@@ -2,6 +2,7 @@
 param(
     [switch]$Diagnose,
     [switch]$Autostart,
+    [string]$DataDir,
     [string]$PythonExecutable = $env:CAMPUS_PYTHON
 )
 $ErrorActionPreference = 'Stop'
@@ -102,7 +103,7 @@ try {
     [void][System.IO.Directory]::CreateDirectory((Split-Path $logFile))
     # One bounded diagnostic file per launch, not an ever-growing probe log.
     Set-Content -LiteralPath $logFile -Value '' -Encoding UTF8
-    foreach ($name in @('campus_keepalive.py', 'campus_core.py', 'campus_tray.py')) {
+    foreach ($name in @('campus_keepalive.py', 'campus_core.py', 'campus_tray.py', 'campus_network.py')) {
         if (-not (Test-Path -LiteralPath (Join-Path $folder $name) -PathType Leaf)) {
             throw "$name is missing. Extract the complete Windows package first."
         }
@@ -126,6 +127,7 @@ try {
     # Match the probe's environment isolation, but retain imports beside the script.
     $info.Arguments = '-E -s ' + (Quote-Argument (Join-Path $folder 'campus_keepalive.py'))
     if ($Autostart) { $info.Arguments += ' --autostart' }
+    if ($DataDir) { $info.Arguments += ' --data-dir ' + (Quote-Argument $DataDir) }
     $info.WorkingDirectory = $folder
     $info.UseShellExecute = $false
     # Also works when a Python distribution does not provide pythonw.exe.

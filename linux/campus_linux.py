@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 from logging.handlers import RotatingFileHandler
+import math
 import os
 from pathlib import Path
 import re
@@ -35,6 +36,10 @@ from platform_linux import (AutoStart, InstanceLock, LinuxSettingsStore, Paths, 
 
 DEFAULT_PORT = 8765
 WEB_DIR = Path(__file__).resolve().parent / 'web'
+CONNECTION_DETAIL_FIELDS = {
+    'user_name', 'uid', 'online_ip', 'client_ip', 'user_ip', 'v4ip', 'v46ip',
+    'sum_bytes', 'sum_seconds', 'flow', 'time',
+}
 
 
 def local_time(epoch=None):
@@ -172,10 +177,27 @@ class Controller:
             elif name == 'log':
                 self.log(value)
             elif name == 'result':
-                self.last_result = core.Redactor([self.settings.password]).clean({
+                result = {
                     field: getattr(value, field) for field in
                     ('online', 'state', 'message', 'portal', 'account', 'ip', 'checked_at')
+                }
+                internet_state = getattr(value, 'internet_state', 'unknown')
+                result.update({
+                    'internet_state': internet_state if internet_state in ('online', 'offline', 'unknown') else 'unknown',
+                    'internet_message': getattr(value, 'internet_message', ''),
+                    'internet_checked_at': getattr(value, 'internet_checked_at', ''),
                 })
+                details = getattr(value, 'details', {})
+                if isinstance(details, dict):
+                    safe_details = {
+                        key: item for key, item in details.items()
+                        if key in CONNECTION_DETAIL_FIELDS
+                        and type(item) in (str, int, float)
+                        and (not isinstance(item, float) or math.isfinite(item))
+                    }
+                    if safe_details:
+                        result['details'] = safe_details
+                self.last_result = core.Redactor([self.settings.password]).clean(result)
                 self.log(value.message)
                 self.log('本轮操作完成，系统时间：' + local_time())
                 if value.state == 'needs_attention':
@@ -192,8 +214,10 @@ class Controller:
                     self.log('下次检查：' + local_time(value[0]))
             elif name == 'error':
                 self.log(value)
-                self.last_result = {'online': False, 'state': 'error', 'message': value,
-                                    'checked_at': local_time()}
+                self.last_result = core.Redactor([self.settings.password]).clean({
+                                    'online': False, 'state': 'error', 'message': value,
+                                    'checked_at': local_time(), 'internet_state': 'unknown',
+                                    'internet_message': '', 'internet_checked_at': ''})
                 try:
                     self._remember_running(False)
                 except (OSError, ValueError):
@@ -215,6 +239,7 @@ class Controller:
                     'next_check': local_time(time.time() + remaining) if remaining is not None else None,
                     'remaining_seconds': round(remaining) if remaining is not None else None,
                     'settings': {'username': self.settings.username,
+                                 'has_password': bool(self.settings.password),
                                  'interval_minutes': self.settings.interval_minutes, 'mode': self.settings.mode},
                     'config_error': self.config_error, 'autostart': startup,
                     'teaching_client': teaching_client,

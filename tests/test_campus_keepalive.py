@@ -268,6 +268,11 @@ class StartupTests(unittest.TestCase):
 
 
 class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        probe = patch.object(core.network, 'probe_internet', return_value=core.network.InternetResult('unknown'))
+        probe.start()
+        self.addCleanup(probe.stop)
+
     def test_login_waits_until_other_account_goes_offline(self):
         for name in ('teaching', 'dorm'):
             with self.subTest(portal=name):
@@ -284,7 +289,7 @@ class WorkerTests(unittest.TestCase):
                 def make_engine(**kwargs):
                     return factory(portals=[portal], verification_wait=0, **kwargs)
                 with patch.object(core, 'Engine', side_effect=make_engine), \
-                        patch.object(worker.wake_event, 'wait', return_value=False), \
+                        patch.object(worker.network_waiter, 'wait', return_value='scheduled'), \
                         patch.object(core.time, 'time', return_value=10000.0), \
                         patch.object(core.time, 'monotonic', return_value=1000.0):
                     worker.run()

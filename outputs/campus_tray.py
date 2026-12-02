@@ -12,6 +12,17 @@ import struct
 
 WINDOW_CLASS = 'SZUCampusKeepalive.TrayWindow'
 WINDOW_TITLE = 'SZUCampusKeepalive.Tray'
+
+
+def configure_profile(data_dir=None):
+    from campus_core import profile_id
+    global WINDOW_CLASS, WINDOW_TITLE
+    identity = profile_id(data_dir)
+    suffix = '_' + identity if identity else ''
+    WINDOW_CLASS = 'SZUCampusKeepalive.TrayWindow' + suffix
+    WINDOW_TITLE = 'SZUCampusKeepalive.Tray' + suffix
+
+
 TRAY_MESSAGE = 0x8001
 RESTORE_MESSAGE = 0x8002
 NIM_ADD, NIM_MODIFY, NIM_DELETE, NIM_SETVERSION = 0, 1, 2, 4

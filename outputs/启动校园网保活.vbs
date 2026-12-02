@@ -18,6 +18,9 @@ Do While i < WScript.Arguments.Count
     ElseIf argument = "--python" And i + 1 < WScript.Arguments.Count Then
         i = i + 1
         command = command & " -PythonExecutable " & Quote(WScript.Arguments(i))
+    ElseIf argument = "--data-dir" And i + 1 < WScript.Arguments.Count Then
+        i = i + 1
+        command = command & " -DataDir " & Quote(WScript.Arguments(i))
     End If
     i = i + 1
 Loop

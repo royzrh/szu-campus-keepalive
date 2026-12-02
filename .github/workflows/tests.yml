@@ -29,14 +29,19 @@ jobs:
         run: python -B -m unittest discover -s linux/tests -v
       - name: Test independent platform downloads
         run: python -B -m unittest discover -s tests -p test_packages.py -v
+      - name: Test bounded Internet checks and network-change scheduling on loopback only
+        run: python -B -m unittest discover -s tests -p test_connectivity.py -v
+      - name: Test independent Windows configuration profiles
+        if: runner.os == 'Windows'
+        run: python -B -m unittest discover -s tests -p test_windows_profiles.py -v
       - name: Test Windows launchers with an isolated Python installation
         if: runner.os == 'Windows'
         run: python -B -m unittest discover -s tests -p test_windows_launchers.py -v
-      - name: Test Windows state restore and GUI with fake workers and startup stores
+      - name: Test Windows state, native tray and GUI with isolated workers and startup stores
         if: runner.os == 'Windows'
         working-directory: tests
         run: |
-          python -B -m unittest test_campus_gui test_campus_keepalive.PersistenceTests test_campus_keepalive.StartupTests.test_only_our_startup_entry_changes_and_state_is_read_back -v 2>&1 | Tee-Object -Variable testOutput
+          python -B -m unittest test_campus_gui test_campus_tray test_campus_keepalive -v 2>&1 | Tee-Object -Variable testOutput
           if ($LASTEXITCODE -ne 0) {
             $failure = ($testOutput | Select-Object -Last 50) -join "`n"
             $failure = $failure.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
@@ -44,8 +49,34 @@ jobs:
             exit 1
           }
 
+  windows_app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Create isolated ordinary CPython build environment
+        run: |
+          python -m venv .build-venv
+          .\.build-venv\Scripts\python.exe -I -m pip install -r tools/windows-build-requirements.txt
+      - name: Build portable Windows executable with its own Python and Tk runtime
+        run: .\.build-venv\Scripts\python.exe -I -B tools/build_windows_app.py
+      - name: Run extracted executable without Python or Conda on PATH
+        env:
+          CAMPUS_WINDOWS_APP_ZIP: ${{ github.workspace }}\dist\szu-campus-keepalive-windows-app.zip
+        run: .\.build-venv\Scripts\python.exe -I -B -m unittest discover -s tests -p test_windows_app.py -v
+      - name: Save the verified Windows portable download
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable-app
+          path: dist/szu-campus-keepalive-windows-app.zip
+          if-no-files-found: error
+
   publish:
-    needs: offline
+    needs: [offline, windows_app]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
@@ -62,6 +93,11 @@ jobs:
           python-version: '3.12'
       - name: Build Windows and Linux packages
         run: python -B tools/build_packages.py
+      - name: Fetch the Windows executable verified on Windows
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-portable-app
+          path: dist
       - name: Publish platform downloads
         env:
           GH_TOKEN: ${{ github.token }}
@@ -70,7 +106,7 @@ jobs:
         run: |
           tag="build-${GITHUB_SHA:0:12}"
           title="$(git log -1 --format=%s)"
-          notes='Windows 用户下载 szu-campus-keepalive-windows.zip；Linux 用户下载 szu-campus-keepalive-linux.tar.gz。每个包已包含对应平台所需代码和使用说明，无须下载 Source code。'
+          notes='Windows 用户优先下载 szu-campus-keepalive-windows-app.zip，解压双击即可运行，无需安装 Python；脚本版仍为 szu-campus-keepalive-windows.zip。Linux 用户下载 szu-campus-keepalive-linux.tar.gz。无须下载 Source code。'
           if gh release view "$tag" --json isDraft --jq '.isDraft' > release-draft.txt; then
             if [ "$(cat release-draft.txt)" = 'false' ]; then
               echo "Platform downloads already published for this commit."
@@ -79,5 +115,5 @@ jobs:
           else
             gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --draft
           fi
-          gh release upload "$tag" dist/szu-campus-keepalive-windows.zip dist/szu-campus-keepalive-linux.tar.gz --clobber
+          gh release upload "$tag" dist/szu-campus-keepalive-windows.zip dist/szu-campus-keepalive-windows-app.zip dist/szu-campus-keepalive-linux.tar.gz --clobber
           gh release edit "$tag" --draft=false --latest

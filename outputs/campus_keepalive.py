@@ -1,6 +1,12 @@
 """Windows desktop interface for the SZU campus keepalive client."""
 from __future__ import annotations
 
+import sys
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--network-probe']:
+    import campus_network
+    raise SystemExit(campus_network.probe_entrypoint(sys.argv[2:]))
+
 import argparse
 import ctypes
 from dataclasses import asdict
@@ -12,7 +18,6 @@ import math
 import os
 from pathlib import Path
 import queue
-import sys
 import time
 import tkinter as tk
 from tkinter import messagebox, scrolledtext, ttk
@@ -92,13 +97,17 @@ class CampusApp:
         height = min(round(650 * scale), root.winfo_screenheight() - 100)
         root.geometry(f'{width}x{height}')
         root.minsize(min(width, round(660 * scale)), min(height, round(590 * scale)))
-        root.configure(bg='#edf2f7')
+        root.configure(bg='#f5f7fa')
         style = ttk.Style(root)
         style.theme_use('clam')
-        style.configure('.', font=('Microsoft YaHei UI', 10), background='#edf2f7', foreground='#182b43')
+        style.configure('.', font=('Microsoft YaHei UI', 10), background='#f5f7fa', foreground='#182b43')
         style.configure('TButton', padding=(12, 8))
         style.configure('Accent.TButton', background='#245eda', foreground='white')
         style.map('Accent.TButton', background=[('active', '#174fc6'), ('disabled', '#98a7bf')])
+        style.configure('TNotebook', background='#f5f7fa', borderwidth=0)
+        style.configure('TNotebook.Tab', padding=(18, 9), background='#e9eef5')
+        style.map('TNotebook.Tab', background=[('selected', 'white')],
+                  foreground=[('selected', '#174fc6')])
         style.configure('Startup.TCheckbutton', font=('Microsoft YaHei UI', 10, 'bold'),
                         background='white', padding=(round(12 * scale), round(10 * scale)),
                         indicatorsize=round(24 * scale), indicatormargin=(0, 0, round(10 * scale), 0),
@@ -111,85 +120,139 @@ class CampusApp:
                   indicatorbackground=[('selected', '#245eda')],
                   upperbordercolor=[('selected', '#245eda')],
                   lowerbordercolor=[('selected', '#245eda')])
-        style.configure('Card.TFrame', background='white')
-        style.configure('Card.TLabel', background='white')
-        style.configure('Status.TLabel', background='white', font=('Microsoft YaHei UI', 19, 'bold'))
+        style.configure('Page.TFrame', background='white')
+        style.configure('Page.TLabel', background='white')
+        style.configure('Status.TLabel', background='white', font=('Microsoft YaHei UI', 16, 'bold'))
         style.configure('Small.TLabel', foreground='#53657b', font=('Microsoft YaHei UI', 9))
+        style.configure('Hint.TLabel', background='white', foreground='#53657b', font=('Microsoft YaHei UI', 9))
         style.configure('TEntry', fieldbackground='white', padding=6)
         style.configure('TSpinbox', fieldbackground='white', padding=6)
         style.configure('TCombobox', fieldbackground='white', padding=5)
-        outer = ttk.Frame(root, padding=20)
+        outer = ttk.Frame(root, padding=round(16 * scale))
         outer.pack(fill='both', expand=True)
-        ttk.Label(outer, text='校园网保活', font=('Microsoft YaHei UI', 22, 'bold')).pack(anchor='w')
-        ttk.Label(outer, text='自动兼容宿舍区与教学区', style='Small.TLabel').pack(anchor='w', pady=(3, 12))
+        header = ttk.Frame(outer)
+        header.pack(fill='x', pady=(0, round(12 * scale)))
+        ttk.Label(header, text='校园网保活', font=('Microsoft YaHei UI', 19, 'bold')).pack(side='left')
+        self.clock = tk.StringVar(value='系统时间：—')
+        ttk.Label(header, textvariable=self.clock, style='Small.TLabel').pack(side='right')
 
-        cards = ttk.Frame(outer)
-        cards.pack(fill='x')
-        cards.columnconfigure(0, weight=1)
-        cards.columnconfigure(1, weight=1)
-        login_card = ttk.Frame(cards, style='Card.TFrame', padding=14)
-        login_card.grid(row=0, column=0, sticky='nsew', padx=(0, 6))
-        ttk.Label(login_card, text='登录状态', style='Card.TLabel').pack(anchor='w')
+        # Keep shared controls outside the notebook so actions use the same form
+        # values even when the account page is hidden.
+        footer = ttk.Frame(outer)
+        footer.pack(side='bottom', fill='x', pady=(round(12 * scale), 0))
+        for column in range(3):
+            footer.columnconfigure(column, weight=1)
+        self.start_button = ttk.Button(footer, text='开始保活', style='Accent.TButton', command=self.start)
+        self.start_button.grid(row=0, column=0, sticky='ew', padx=(0, 6))
+        self.check_button = ttk.Button(footer, text='立即检查 / 登录', command=self.check_now)
+        self.check_button.grid(row=0, column=1, sticky='ew', padx=3)
+        self.stop_button = ttk.Button(footer, text='停止保活', command=self.stop, state='disabled')
+        self.stop_button.grid(row=0, column=2, sticky='ew', padx=(6, 0))
+        self.save_button = ttk.Button(footer, text='保存设置', command=self.save)
+        self.save_button.grid(row=1, column=0, sticky='ew', padx=(0, 6), pady=(6, 0))
+        ttk.Button(footer, text='打开认证网页', command=self.open_portal).grid(
+            row=1, column=1, sticky='ew', padx=3, pady=(6, 0))
+        ttk.Button(footer, text='隐藏到托盘', command=self.hide_window).grid(
+            row=1, column=2, sticky='ew', padx=(6, 0), pady=(6, 0))
+
+        self.notebook = ttk.Notebook(outer, takefocus=True)
+        self.notebook.pack(fill='both', expand=True)
+        self.overview_tab = ttk.Frame(self.notebook, style='Page.TFrame', padding=round(12 * scale))
+        self.settings_tab = ttk.Frame(self.notebook, style='Page.TFrame', padding=round(20 * scale))
+        self.logs_tab = ttk.Frame(self.notebook, style='Page.TFrame', padding=round(12 * scale))
+        for page, title in ((self.overview_tab, '概览'), (self.settings_tab, '账号与设置'),
+                            (self.logs_tab, '日志')):
+            self.notebook.add(page, text=title)
+        self.notebook.enable_traversal()
+        for number, page in enumerate((self.overview_tab, self.settings_tab, self.logs_tab), 1):
+            root.bind(f'<Alt-Key-{number}>', lambda event, target=page: self.notebook.select(target))
+        root.bind('<Control-s>', lambda event: self.save())
+
+        overview = self.overview_tab
+        overview.columnconfigure(1, weight=1)
+        overview.rowconfigure(8, weight=1)
+        ttk.Label(overview, text='校园网认证', style='Page.TLabel').grid(row=0, column=0, sticky='nw', padx=(0, 22), pady=(5, 0))
         self.login_state = tk.StringVar(value='尚未检查')
-        self.status_label = ttk.Label(login_card, textvariable=self.login_state, style='Status.TLabel')
-        self.status_label.pack(anchor='w', pady=(5, 3))
-        self.account_status = tk.StringVar(value='等待认证接口返回结果')
-        ttk.Label(login_card, textvariable=self.account_status, style='Card.TLabel').pack(anchor='w')
-        boot_card = ttk.Frame(cards, style='Card.TFrame', padding=14)
-        boot_card.grid(row=0, column=1, sticky='nsew', padx=(6, 0))
-        ttk.Label(boot_card, text='开机启动（登录 Windows 后）', style='Card.TLabel').pack(anchor='w')
-        self.startup_text = tk.StringVar(value='正在检查…')
-        ttk.Label(boot_card, textvariable=self.startup_text, style='Status.TLabel').pack(anchor='w', pady=(5, 3))
-        ttk.Label(boot_card, text='本次启动：' + ('开机自动启动' if self.autostart else '手动启动'), style='Card.TLabel').pack(anchor='w')
+        self.status_label = ttk.Label(overview, textvariable=self.login_state, style='Status.TLabel')
+        self.status_label.grid(row=0, column=1, sticky='ew')
+        self.account_status = tk.StringVar(value='等待认证检查')
+        overview.rowconfigure(1, minsize=round(10 * scale))
 
-        config = ttk.LabelFrame(outer, text='账号与保活设置', padding=12)
-        config.pack(fill='x', pady=12)
+        ttk.Label(overview, text='外网连接', style='Page.TLabel').grid(row=2, column=0, sticky='nw', pady=(5, 0))
+        self.internet_state = tk.StringVar(value='未知')
+        self.internet_label = ttk.Label(overview, textvariable=self.internet_state, style='Status.TLabel')
+        self.internet_label.grid(row=2, column=1, sticky='ew')
+        self.internet_status = tk.StringVar(value='尚未检测')
+        internet_hint = ttk.Label(overview, textvariable=self.internet_status, style='Hint.TLabel')
+        internet_hint.grid(row=3, column=1, sticky='ew', pady=(3, 8))
+
+        ttk.Label(overview, text='保活状态', style='Page.TLabel').grid(row=4, column=0, sticky='nw')
+        self.running_state = tk.StringVar(value='保活：未启动')
+        running_label = ttk.Label(overview, textvariable=self.running_state, style='Page.TLabel')
+        running_label.grid(row=4, column=1, sticky='ew')
+        times = ttk.Frame(overview, style='Page.TFrame')
+        times.grid(row=5, column=1, sticky='ew', pady=(4, 8))
+        self.last_check_text = tk.StringVar(value='最近检查：—')
+        self.next_check_text = tk.StringVar(value='下次检查：—')
+        self.check_time = tk.StringVar(value='最近检查：—    下次检查：—')
+        ttk.Label(times, textvariable=self.last_check_text, style='Hint.TLabel').pack(anchor='w')
+        ttk.Label(times, textvariable=self.next_check_text, style='Hint.TLabel').pack(anchor='w', pady=(3, 0))
+
+        startup_row = ttk.Frame(overview, style='Page.TFrame')
+        startup_row.grid(row=6, column=0, columnspan=2, sticky='ew', pady=(0, 8))
+        self.startup_text = tk.StringVar(value='正在检查…')
+        self.startup_checked = tk.BooleanVar(value=False)
+        self.startup_label = tk.StringVar(value='开机自动保活：正在检查…')
+        self.startup_check = ttk.Checkbutton(startup_row, textvariable=self.startup_label,
+                                            variable=self.startup_checked, command=self.toggle_startup,
+                                            style='Startup.TCheckbutton', takefocus=True, cursor='hand2')
+        self.startup_check.pack(anchor='w')
+
+        self.details_button = ttk.Button(overview, text='展开连接详情', command=self.toggle_details, takefocus=True)
+        self.details_button.grid(row=7, column=0, columnspan=2, sticky='w')
+        self.details_frame = ttk.Frame(overview, style='Page.TFrame')
+        self.details_frame.grid(row=8, column=0, columnspan=2, sticky='nsew', pady=(8, 0))
+        self.details_frame.rowconfigure(0, weight=1)
+        self.details_frame.columnconfigure(0, weight=1)
+        self.connection_details = tk.StringVar(value='尚无连接记录')
+        self.details_text = scrolledtext.ScrolledText(self.details_frame, height=3, wrap='word',
+                                                      font=('Microsoft YaHei UI', 9), bg='#f5f7fa',
+                                                      fg='#53657b', relief='flat', state='disabled', padx=8, pady=6)
+        self.details_text.grid(row=0, column=0, sticky='nsew')
+        self.details_frame.grid_remove()
+        self.details_expanded = False
+        wrap_labels = (self.status_label, self.internet_label, internet_hint, running_label)
+        overview.bind('<Configure>', lambda event: [label.configure(
+            wraplength=max(150, event.width - round(155 * scale))) for label in wrap_labels])
+
+        config = self.settings_tab
         config.columnconfigure(1, weight=1)
-        config.columnconfigure(3, weight=1)
         self.username = tk.StringVar(value=self.settings.username)
         self.password = tk.StringVar(value=self.settings.password)
         self.interval = tk.StringVar(value=f'{self.settings.interval_minutes:g}')
         self.mode = tk.StringVar(value=next(k for k, v in MODE_LABELS.items() if v == self.settings.mode))
-        ttk.Label(config, text='账号').grid(row=0, column=0, sticky='w', padx=(0, 8))
-        ttk.Entry(config, textvariable=self.username).grid(row=0, column=1, sticky='ew', padx=(0, 18))
-        ttk.Label(config, text='密码').grid(row=0, column=2, sticky='w', padx=(0, 8))
-        ttk.Entry(config, textvariable=self.password, show='●').grid(row=0, column=3, sticky='ew')
-        ttk.Label(config, text='保活间隔 / 分钟').grid(row=1, column=0, sticky='w', pady=8, padx=(0, 8))
-        ttk.Spinbox(config, from_=.5, to=1440, increment=.5, textvariable=self.interval, width=12).grid(row=1, column=1, sticky='ew', padx=(0, 18))
-        ttk.Label(config, text='认证区域').grid(row=1, column=2, sticky='w', padx=(0, 8))
-        ttk.Combobox(config, textvariable=self.mode, values=list(MODE_LABELS), state='readonly').grid(row=1, column=3, sticky='ew')
-        self.startup_checked = tk.BooleanVar(value=False)
-        self.startup_label = tk.StringVar(value='开机自动保活：正在检查…')
-        self.startup_check = ttk.Checkbutton(config, textvariable=self.startup_label,
-                                            variable=self.startup_checked, command=self.toggle_startup,
-                                            style='Startup.TCheckbutton', takefocus=True, cursor='hand2')
-        self.startup_check.grid(row=2, column=0, columnspan=3, sticky='w')
-        ttk.Button(config, text='保存设置', command=self.save).grid(row=2, column=3, sticky='e')
+        ttk.Label(config, text='账号', style='Page.TLabel').grid(row=0, column=0, sticky='w', padx=(0, 18), pady=8)
+        self.username_entry = ttk.Entry(config, textvariable=self.username)
+        self.username_entry.grid(row=0, column=1, sticky='ew', pady=8)
+        ttk.Label(config, text='密码', style='Page.TLabel').grid(row=1, column=0, sticky='w', pady=8)
+        self.password_entry = ttk.Entry(config, textvariable=self.password, show='●')
+        self.password_entry.grid(row=1, column=1, sticky='ew', pady=8)
+        ttk.Label(config, text='保活间隔 / 分钟', style='Page.TLabel').grid(row=2, column=0, sticky='w', pady=8)
+        ttk.Spinbox(config, from_=.5, to=1440, increment=.5, textvariable=self.interval, width=12).grid(
+            row=2, column=1, sticky='ew', pady=8)
+        ttk.Label(config, text='认证区域', style='Page.TLabel').grid(row=3, column=0, sticky='w', pady=8)
+        ttk.Combobox(config, textvariable=self.mode, values=list(MODE_LABELS), state='readonly').grid(
+            row=3, column=1, sticky='ew', pady=8)
+        self.settings_notice = tk.StringVar(value='填写账号和密码后，点击“开始保活”。' if not (
+            self.settings.username and self.settings.password) else '')
+        ttk.Label(config, textvariable=self.settings_notice, style='Hint.TLabel', wraplength=round(460 * scale)).grid(
+            row=4, column=0, columnspan=2, sticky='w', pady=(16, 0))
 
-        buttons = ttk.Frame(outer)
-        buttons.pack(fill='x', pady=(0, 9))
-        self.start_button = ttk.Button(buttons, text='开始保活', style='Accent.TButton', command=self.start)
-        self.start_button.pack(side='left', padx=(0, 8))
-        self.check_button = ttk.Button(buttons, text='立即检查 / 登录', command=self.check_now)
-        self.check_button.pack(side='left', padx=(0, 8))
-        self.stop_button = ttk.Button(buttons, text='停止保活', command=self.stop, state='disabled')
-        self.stop_button.pack(side='left')
-        ttk.Button(buttons, text='打开认证网页', command=self.open_portal).pack(side='right')
-
-        self.running_state = tk.StringVar(value='保活：未启动')
-        self.clock = tk.StringVar(value='系统时间：—')
-        self.check_time = tk.StringVar(value='最近检查：—    下次检查：—')
-        times = ttk.Frame(outer)
-        times.pack(fill='x')
-        ttk.Label(times, textvariable=self.running_state).pack(side='left')
-        ttk.Label(times, textvariable=self.clock, style='Small.TLabel').pack(side='right')
-        ttk.Label(outer, textvariable=self.check_time, style='Small.TLabel').pack(anchor='w', pady=(4, 8))
-
-        notebook = ttk.Notebook(outer)
-        notebook.pack(fill='both', expand=True)
-        self.log_text = scrolledtext.ScrolledText(notebook, height=8, wrap='word', font=('Microsoft YaHei UI', 9),
+        self.log_text = scrolledtext.ScrolledText(self.logs_tab, height=8, wrap='word', font=('Microsoft YaHei UI', 9),
                                                 bg='white', fg='#26394f', relief='flat', state='disabled')
-        notebook.add(self.log_text, text='  运行日志  ')
+        self.log_text.pack(fill='both', expand=True)
+        if self.config_error or not (self.settings.username and self.settings.password):
+            self.notebook.select(self.settings_tab)
         # Separate from the window's close button: this actually terminates the app.
         menu = tk.Menu(root)
         program = tk.Menu(menu, tearoff=False)
@@ -198,6 +261,15 @@ class CampusApp:
         program.add_command(label='退出程序（保留保活状态）', command=self.close)
         menu.add_cascade(label='程序', menu=program)
         root.configure(menu=menu)
+
+    def toggle_details(self):
+        self.details_expanded = not self.details_expanded
+        if self.details_expanded:
+            self.details_frame.grid()
+            self.details_button.configure(text='收起连接详情')
+        else:
+            self.details_frame.grid_remove()
+            self.details_button.configure(text='展开连接详情')
 
     def create_tray(self):
         try:
@@ -277,6 +349,7 @@ class CampusApp:
             self.store.save(settings)
             self.settings = settings
             self.config_error = ''
+            self.settings_notice.set(f'已保存，保活间隔 {settings.interval_minutes:g} 分钟。')
             if self.worker and not self.worker.once:
                 self.worker.update(settings)
             if not quiet:
@@ -284,6 +357,8 @@ class CampusApp:
             return True
         except (OSError, ValueError, KeyError) as exc:
             self.log('设置未保存：' + str(exc))
+            self.settings_notice.set(str(exc))
+            self.notebook.select(self.settings_tab)
             messagebox.showerror('设置未保存', str(exc), parent=self.root)
             return False
 
@@ -300,6 +375,7 @@ class CampusApp:
         if self.closed:
             return
         if not self.settings.username or not self.settings.password:
+            self.notebook.select(self.settings_tab)
             self.log('尚未保存账号或密码，未自动开启保活；请填写后点击“开始保活”。')
             if not self.config_error:
                 self.login_state.set('等待填写账号密码')
@@ -358,9 +434,11 @@ class CampusApp:
         if not automatic and not self.save(quiet=True):
             return
         if self.config_error:
+            self.notebook.select(self.settings_tab)
             self.log('配置尚未恢复，未自动开启保活；请重新填写并保存账号密码。')
             return
         if not self.settings.username or not self.settings.password:
+            self.notebook.select(self.settings_tab)
             self.log('尚未保存账号或密码，未开启保活；请填写后点击“开始保活”。')
             self.login_state.set('等待填写账号密码')
             return
@@ -409,10 +487,37 @@ class CampusApp:
                       'needs_attention': '需要处理', 'other_account': '其他账号在线'}
         self.login_state.set(state_text.get(result.state, '状态未知'))
         self.status_label.configure(foreground='#16814a' if result.online else '#a95814')
+        safe = core.Redactor([self.password.get()])
         if result.portal:
-            self.account_status.set(f'{core.PORTAL_NAMES[result.portal]} · {result.ip}')
+            self.account_status.set(safe.clean(f'{core.PORTAL_NAMES.get(result.portal, result.portal)}  {result.ip}'))
         else:
             self.account_status.set('未取得可验证的在线记录')
+        internet = getattr(result, 'internet_state', 'unknown')
+        self.internet_state.set({'online': '可用', 'offline': '检查未通过'}.get(internet, '未知'))
+        self.internet_label.configure(foreground={'online': '#16814a', 'offline': '#a95814'}.get(internet, '#53657b'))
+        internet_message = safe.clean(getattr(result, 'internet_message', '') or '尚无外网检测结果')
+        internet_time = getattr(result, 'internet_checked_at', '')
+        self.internet_status.set(internet_message + (f'\n检测时间：{internet_time}' if internet_time else ''))
+        self.last_check_text.set('最近检查：' + result.checked_at)
+        details = [f'在线账号：{result.account or "未取得"}    IP：{result.ip or "未取得"}']
+        if result.portal:
+            details.append('认证区域：' + core.PORTAL_NAMES.get(result.portal, result.portal))
+        values = getattr(result, 'details', {}) or {}
+        for title, fields in (('流量（接口值）', ('sum_bytes', 'flow')),
+                              ('时长（接口值）', ('sum_seconds', 'time'))):
+            # The portals do not share units; retain their field names and values.
+            parts = [f'{key}={str(values[key])[:120]}' for key in fields
+                     if key in values and isinstance(values[key], (str, int, float)) and values[key] != '']
+            if parts:
+                details.append(title + '：' + '，'.join(parts))
+        self.connection_details.set(safe.clean('\n'.join(details)))
+        self.details_text.configure(state='normal')
+        self.details_text.delete('1.0', 'end')
+        self.details_text.insert('1.0', self.connection_details.get())
+        self.details_text.configure(state='disabled')
+        if self.worker and not self.worker.once and not self.stopping:
+            self.running_state.set('保活：运行中，等待当前账号下线' if result.state == 'other_account'
+                                   else '保活：运行中')
         self.log(result.message)
         self.log('本轮操作完成，系统时间：' + result.checked_at)
 
@@ -432,6 +537,9 @@ class CampusApp:
                     self.next_check = None
                     self.login_state.set('正在检查…')
                     self.status_label.configure(foreground='#245eda')
+                    self.internet_state.set('正在检测…')
+                    self.internet_label.configure(foreground='#245eda')
+                    self.internet_status.set('正在检测外网连接')
                 elif event == 'result':
                     self.show_result(value)
                 elif event == 'next':
@@ -440,6 +548,9 @@ class CampusApp:
                         self.log('下次检查：' + datetime.fromtimestamp(value[0]).strftime('%Y-%m-%d %H:%M:%S'))
                 elif event == 'error':
                     self.login_state.set('检查异常，已停止')
+                    self.internet_state.set('未知')
+                    self.internet_label.configure(foreground='#53657b')
+                    self.internet_status.set('本次检测未完成')
                     self.log(value)
                 elif event == 'done':
                     completed = self.worker
@@ -449,6 +560,10 @@ class CampusApp:
                     if self.login_state.get() == '正在检查…':
                         self.login_state.set('已停止检查')
                         self.status_label.configure(foreground='#53657b')
+                    if self.internet_state.get() == '正在检测…':
+                        self.internet_state.set('未知')
+                        self.internet_status.set('检测已停止')
+                        self.internet_label.configure(foreground='#53657b')
                     self.start_button.configure(state='normal')
                     self.stop_button.configure(state='disabled')
                     self.running_state.set('保活：已停止（可点击开始）')
@@ -474,6 +589,8 @@ class CampusApp:
             if seconds_left <= 0 and self.worker and not self.worker.once:
                 self.worker.check_now()  # Also catches overdue checks after Windows resumes.
         self.check_time.set(f'最近检查：{previous}    下次检查：{upcoming}')
+        self.last_check_text.set(f'最近检查：{previous}')
+        self.next_check_text.set(f'下次检查：{upcoming}')
         self.refresh_startup()
         if self.tray and not self.tray.update_tooltip(
                 f'校园网保活 · {self.running_state.get()}\n{self.login_state.get()}'):
@@ -516,22 +633,40 @@ class CampusApp:
 
 def main():
     parser = argparse.ArgumentParser(description=core.APP_TITLE)
+    parser.add_argument('--data-dir', type=Path, help='使用独立的配置和日志目录')
     parser.add_argument('--autostart', action='store_true', help='Windows 登录启动项使用')
     parser.add_argument('--start', action='store_true', help='手动打开并立即开始保活，不修改开机启动项')
     parser.add_argument('--status', action='store_true', help='只检查在线状态，不登录')
     parser.add_argument('--once', action='store_true', help='命令行单次检查，必要时登录')
+    parser.add_argument('--output', type=Path, help='将 --status / --once 结果保存为 JSON；无控制台时默认保存到 data/status.json')
     parser.add_argument('--smoke-gui', action='store_true', help='界面自检：不联网，1.5 秒后关闭')
     args = parser.parse_args()
+    core.configure_data_dir(args.data_dir)
+    campus_tray.configure_profile(core.DATA_DIR)
+    if args.output and not (args.status or args.once):
+        parser.error('--output 需要同时使用 --status 或 --once')
     if args.status or args.once:
+        def report(value):
+            text = json.dumps(value, ensure_ascii=False, indent=2)
+            destination = args.output or (core.DATA_DIR / 'status.json' if sys.stdout is None else None)
+            if destination:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(text + '\n', encoding='utf-8')
+            if sys.stdout:
+                print(text)
         lock = core.SingleInstance() if args.once else None
         try:
             if lock and lock.already_running:
-                print('已有保活窗口在运行，请在窗口中点击“立即检查 / 登录”。')
+                report({'state': 'busy', 'message': '已有保活窗口在运行，请在窗口中点击“立即检查 / 登录”。'})
                 return 2
-            settings = core.SettingsStore().load()
-            engine = core.Engine(notify=lambda text: print(core.system_time(), text))
+            try:
+                settings = core.SettingsStore().load()
+            except ValueError as error:
+                report({'state': 'error', 'message': str(error)})
+                return 2
+            engine = core.Engine(notify=lambda text: print(core.system_time(), text) if sys.stdout else None)
             result = engine.check(settings, allow_login=args.once)
-            print(json.dumps(asdict(result), ensure_ascii=False, indent=2))
+            report(asdict(result))
             return 0 if result.online else 1
         finally:
             if lock:
@@ -578,6 +713,6 @@ if __name__ == '__main__':
         if sys.stderr:
             import traceback
             traceback.print_exc()
-        else:
+        elif not any(flag in sys.argv for flag in ('--status', '--once', '--output')):
             ctypes.windll.user32.MessageBoxW(None, text, core.APP_TITLE, 16)
         raise SystemExit(1)

@@ -78,6 +78,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.app.startup_text.get(), '已开启')
 
     def test_high_dpi_window_reserves_readable_log_space(self):
+        self.app.notebook.select(self.app.logs_tab)
         self.root.deiconify()
         self.root.update()
         self.assertGreaterEqual(self.app.log_text.winfo_height(), 140)
@@ -393,6 +394,14 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(str(self.app.stop_button.cget('state')), 'normal')
         worker.stop.assert_not_called()
 
+    def test_waiting_for_other_account_clears_after_saved_account_returns(self):
+        self.app.start()
+        self.app.show_result(core.CheckResult(False, 'other_account', '其他账号在线'))
+        self.assertIn('等待', self.app.running_state.get())
+        self.app.show_result(core.CheckResult(True, 'online', '当前账号在线'))
+        self.assertIn('运行中', self.app.running_state.get())
+        self.assertNotIn('等待当前账号下线', self.app.running_state.get())
+
     def test_interval_save_updates_worker(self):
         self.app.interval.set('2.5')
         worker = Mock(once=False)
@@ -432,14 +441,132 @@ class GuiTests(unittest.TestCase):
         self.assertNotIn('raw-response-detail', logs)
         self.assertFalse((Path(self.temp.name) / 'last_response.json').exists())
 
-    def test_response_tab_is_removed(self):
-        pending, tabs = [self.root], []
-        while pending:
-            widget = pending.pop()
-            pending.extend(widget.winfo_children())
-            if isinstance(widget, gui.ttk.Notebook):
-                tabs.extend(str(widget.tab(tab, 'text')).strip() for tab in widget.tabs())
-        self.assertEqual(tabs, ['运行日志'])
+    def test_tabs_switch_between_status_settings_and_logs(self):
+        self.assertTrue(hasattr(self.app, 'notebook'), 'The main pages need a shared notebook')
+        self.root.deiconify()
+        self.root.update()
+        pages = [(self.app.overview_tab, '概览', self.app.startup_check),
+                 (self.app.settings_tab, '账号与设置', self.app.username_entry),
+                 (self.app.logs_tab, '日志', self.app.log_text)]
+        for page, title, content in pages:
+            with self.subTest(page=title):
+                self.app.notebook.select(page)
+                self.root.update()
+                self.assertEqual(self.app.notebook.tab(page, 'text'), title)
+                self.assertTrue(content.winfo_viewable())
+                self.assertTrue(self.app.start_button.winfo_viewable())
+                self.assertTrue(self.app.save_button.winfo_viewable())
+
+    def test_missing_credentials_opens_settings_without_automatic_work(self):
+        self.store.load.return_value = core.Settings()
+        self.reopen(initial_probe=False)
+        self.assertTrue(hasattr(self.app, 'notebook'), 'Missing credentials need a settings page')
+        self.assertEqual(self.app.notebook.select(), str(self.app.settings_tab))
+        self.assertIsNone(self.app.worker)
+
+    def test_start_and_save_use_form_values_after_leaving_settings(self):
+        self.assertTrue(hasattr(self.app, 'notebook'), 'Settings must remain usable across tabs')
+        self.app.notebook.select(self.app.settings_tab)
+        self.app.username.set('updated-user')
+        self.app.password.set('updated-password')
+        self.app.interval.set('2.5')
+        self.app.notebook.select(self.app.overview_tab)
+        self.app.save_button.invoke()
+        self.assertEqual(self.app.settings.interval_minutes, 2.5)
+        self.app.start_button.invoke()
+        self.assertEqual(self.app.worker.settings.username, 'updated-user')
+        self.assertEqual(self.app.worker.settings.password, 'updated-password')
+        self.assertEqual(self.app.worker.settings.interval_minutes, 2.5)
+
+    def test_authentication_and_internet_status_are_independent(self):
+        for auth_state, auth_online, internet, auth_text, internet_text in (
+                ('online', True, 'offline', '成功登录', '检查未通过'),
+                ('unreachable', False, 'online', '无法连接认证站点', '可用'),
+                ('other_account', False, 'online', '其他账号在线', '可用')):
+            with self.subTest(auth=auth_state, internet=internet):
+                result = core.CheckResult(auth_online, auth_state, '认证结果')
+                result.internet_state = internet
+                result.internet_message = '外网检测结果'
+                result.internet_checked_at = '2026-12-02 15:03:00 +0800'
+                self.app.show_result(result)
+                self.assertTrue(hasattr(self.app, 'internet_state'), 'External connectivity needs its own status')
+                self.assertIn(auth_text, self.app.login_state.get())
+                self.assertIn(internet_text, self.app.internet_state.get())
+                self.assertIn('15:03:00', self.app.internet_status.get())
+
+    def test_legacy_result_without_internet_fields_stays_unknown(self):
+        result = core.CheckResult(True, 'online', '认证在线')
+        for name in ('internet_state', 'internet_message', 'internet_checked_at'):
+            result.__dict__.pop(name, None)
+        self.app.show_result(result)
+        self.assertTrue(hasattr(self.app, 'internet_state'), 'Legacy results need an unknown external state')
+        self.assertIn('未知', self.app.internet_state.get())
+
+    def test_connection_details_expand_without_exposing_raw_response(self):
+        result = core.CheckResult(True, 'online', '认证在线', 'teaching', 'test', '172.31.1.2',
+                                  {'sum_bytes': 1024, 'sum_seconds': 60,
+                                   'error': 'raw-response-detail', 'flow': '12', 'time': '3'})
+        self.app.show_result(result)
+        self.assertTrue(hasattr(self.app, 'details_button'), 'Connection details need an expandable control')
+        self.root.deiconify()
+        self.root.update()
+        self.assertFalse(self.app.details_frame.winfo_viewable())
+        self.app.details_button.invoke()
+        self.root.update()
+        self.assertTrue(self.app.details_frame.winfo_viewable())
+        text = self.app.connection_details.get()
+        self.assertIn('test', text)
+        self.assertIn('172.31.1.2', text)
+        self.assertIn('1024', text)
+        self.assertIn('60', text)
+        self.assertNotIn('raw-response-detail', text)
+        self.assertNotIn('MB', text)
+        self.assertNotIn('分钟', text)
+        self.app.details_button.invoke()
+        self.root.update()
+        self.assertFalse(self.app.details_frame.winfo_viewable())
+
+    def test_overview_controls_fit_at_minimum_high_dpi_size(self):
+        self.assertTrue(hasattr(self.app, 'notebook'), 'Overview needs a dedicated page')
+        width, height = self.root.minsize()
+        self.root.geometry(f'{width}x{height}')
+        self.root.deiconify()
+        self.root.update()
+        for widget in (self.app.startup_check, self.app.start_button, self.app.check_button,
+                       self.app.stop_button, self.app.save_button, self.app.details_button):
+            with self.subTest(control=str(widget)):
+                self.assertTrue(widget.winfo_viewable())
+                self.assertGreaterEqual(widget.winfo_rootx(), self.root.winfo_rootx())
+                self.assertGreaterEqual(widget.winfo_rooty(), self.root.winfo_rooty())
+                self.assertLessEqual(widget.winfo_rootx() + widget.winfo_width(),
+                                     self.root.winfo_rootx() + self.root.winfo_width())
+                self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(),
+                                     self.root.winfo_rooty() + self.root.winfo_height())
+
+    def test_expanded_result_fits_in_minimum_standard_dpi_overview(self):
+        self.app.close(force=True)
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.root.tk.call('tk', 'scaling', 96 / 72)
+        self.root.winfo_screenwidth = Mock(return_value=1920)
+        self.root.winfo_screenheight = Mock(return_value=1080)
+        self.app = gui.CampusApp(self.root, initial_probe=False)
+        result = core.CheckResult(False, 'unreachable', '无法连接认证站点')
+        result.internet_state = 'offline'
+        result.internet_message = '互联网探测未通过，请检查网络连接。'
+        result.internet_checked_at = '2026-12-02 15:03:00 +0800'
+        self.app.show_result(result)
+        self.app.toggle_details()
+        width, height = self.root.minsize()
+        self.root.geometry(f'{width}x{height}')
+        self.root.deiconify()
+        self.root.update()
+        overview_bottom = self.app.overview_tab.winfo_rooty() + self.app.overview_tab.winfo_height()
+        self.assertGreaterEqual(self.app.details_text.winfo_height(), 35)
+        self.assertLessEqual(self.app.details_button.winfo_rooty() + self.app.details_button.winfo_height(),
+                             overview_bottom)
+        self.assertLessEqual(self.app.details_text.winfo_rooty() + self.app.details_text.winfo_height(),
+                             overview_bottom)
 
     def test_clock_uses_system_time_and_running_worker_can_be_woken(self):
         with patch.object(core, 'system_time', return_value='2026-10-10 16:00:00 +0800'):

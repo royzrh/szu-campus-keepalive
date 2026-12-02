@@ -31,14 +31,34 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import campus_network as network
+
 APP_TITLE = '深圳大学校园网保活'
 DORM_BASE = 'http://172.30.255.42'
 TEACHING_BASE = 'https://net.szu.edu.cn'
 PORTAL_NAMES = {'teaching': '教学区 / 深澜', 'dorm': '宿舍区 / Dr.COM'}
-APP_DIR = Path(__file__).resolve().parent
-DATA_DIR = APP_DIR / 'data'
+APP_DIR = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
+           else Path(__file__).resolve().parent)
+DEFAULT_DATA_DIR = APP_DIR / 'data'
+DATA_DIR = DEFAULT_DATA_DIR
 SETTINGS_FILE = DATA_DIR / 'settings.json'
 CALLBACK = 'campus_client'
+
+
+def profile_id(path=None) -> str:
+    value = Path(path if path is not None else DATA_DIR).expanduser().resolve()
+    if value == DEFAULT_DATA_DIR.resolve():
+        return ''
+    return hashlib.sha256(os.path.normcase(str(value)).encode('utf-8')).hexdigest()[:16]
+
+
+def configure_data_dir(path=None):
+    """Select a complete independent configuration before creating the GUI."""
+    global DATA_DIR, SETTINGS_FILE, APP_TITLE
+    DATA_DIR = Path(path).expanduser().resolve() if path is not None else DEFAULT_DATA_DIR
+    SETTINGS_FILE = DATA_DIR / 'settings.json'
+    APP_TITLE = '深圳大学校园网保活' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
+    return DATA_DIR
 
 
 class PortalError(Exception):
@@ -189,6 +209,9 @@ class CheckResult:
     details: dict = field(default_factory=dict)
     checked_at: str = field(default_factory=system_time)
     captures: list = field(default_factory=list)
+    internet_state: str = 'unknown'
+    internet_message: str = '尚未检查互联网连接。'
+    internet_checked_at: str = ''
 
 
 def parse_status(portal: str, data: dict) -> Status:
@@ -594,8 +617,8 @@ def protect_password(value: str, decrypt=False) -> str:
 
 
 class SettingsStore:
-    def __init__(self, path=SETTINGS_FILE):
-        self.path = Path(path)
+    def __init__(self, path=None):
+        self.path = Path(path) if path is not None else SETTINGS_FILE
 
     def load(self) -> Settings:
         if not self.path.exists():
@@ -656,17 +679,28 @@ class AutoStart:
     def __init__(self, script=None, executable=None):
         self.script = Path(script or APP_DIR / 'campus_keepalive.py').resolve()
         exe = Path(executable or sys.executable)
+        identity = profile_id()
+        if identity:
+            self.NAME = type(self).NAME + '_' + identity
+        arguments = ['--autostart']
+        if identity:
+            arguments += ['--data-dir', str(DATA_DIR)]
+        if getattr(sys, 'frozen', False):
+            self.executable = exe
+            self.required_files = [exe]
+            self.command = subprocess.list2cmdline([str(exe)] + arguments)
+            return
         windowed = exe.with_name('pythonw.exe')
         self.executable = windowed if windowed.exists() else exe
         self.required_files = [self.executable, self.script]
         if windowed.is_file():
-            command = [str(windowed), '-E', '-s', str(self.script), '--autostart']
+            command = [str(windowed), '-E', '-s', str(self.script)] + arguments
         else:
             # Console-only distributions need the same detached launch as the BAT/VBS.
             host = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'wscript.exe'
             launcher = self.script.with_name('启动校园网保活.vbs')
             self.required_files.extend([host, launcher, self.script.with_name('campus_launcher.ps1')])
-            command = [str(host), str(launcher), '--python', str(exe), '--autostart']
+            command = [str(host), str(launcher), '--python', str(exe)] + arguments
         self.command = subprocess.list2cmdline(command)
 
     def state(self) -> str:
@@ -683,7 +717,7 @@ class AutoStart:
     def set_enabled(self, enabled: bool):
         import winreg
         if enabled and not all(path.is_file() for path in self.required_files):
-            raise OSError('启动所需的 Python 或脚本文件不存在。')
+            raise OSError('启动所需的程序文件不存在，请重新解压完整程序包。')
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, self.KEY, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:
                 winreg.SetValueEx(key, self.NAME, 0, winreg.REG_SZ, self.command)
@@ -704,7 +738,10 @@ class SingleInstance:
         self.kernel.CreateMutexW.restype = wintypes.HANDLE
         self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         self.kernel.CloseHandle.restype = wintypes.BOOL
-        self.handle = self.kernel.CreateMutexW(None, False, r'Local\SZUCampusKeepaliveGui')
+        name = r'Local\SZUCampusKeepaliveGui'
+        if profile_id():
+            name += '_' + profile_id()
+        self.handle = self.kernel.CreateMutexW(None, False, name)
         if not self.handle:
             raise OSError('无法创建单实例锁。')
         self.already_running = ctypes.get_last_error() == 183
@@ -717,44 +754,73 @@ class SingleInstance:
 
 class KeepaliveWorker:
     """One daemon worker; interruptible waits; no network I/O in the UI thread."""
-    def __init__(self, settings, emit, once=False, allow_login=True):
+    def __init__(self, settings, emit, once=False, allow_login=True, *,
+                 engine_factory=None, internet_probe=None, network_waiter=None):
         self.settings, self.emit = settings, emit
         self.once, self.allow_login = once, allow_login
-        self.stop_event, self.wake_event = threading.Event(), threading.Event()
+        self.stop_event, self.wake_event = network.ProbeStop(), threading.Event()
+        self.engine_factory = engine_factory
+        self.internet_probe = internet_probe or network.probe_internet
+        self.network_waiter = network_waiter or network.NetworkWaiter()
+        self._state_lock, self._settings_version = threading.RLock(), 0
         self.thread = threading.Thread(target=self.run, name='campus-network', daemon=True)
 
     def start(self):
         self.thread.start()
 
     def stop(self):
-        self.stop_event.set()
-        self.wake_event.set()
+        with self._state_lock:
+            self.stop_event.set()
+            self.wake_event.set()
 
     def check_now(self):
         self.wake_event.set()
 
     def update(self, settings):
-        self.settings = settings
-        self.wake_event.set()
+        with self._state_lock:
+            self.settings = settings
+            self._settings_version += 1
+            self.wake_event.set()
 
     def run(self):
-        failures = 0
         try:
             while not self.stop_event.is_set():
-                self.wake_event.clear()
-                config = self.settings
+                with self._state_lock:
+                    if self.stop_event.is_set():
+                        break
+                    self.wake_event.clear()
+                    config, version = self.settings, self._settings_version
+                self.network_waiter.reset()
                 self.emit('checking', None)
-                engine = Engine(stop=self.stop_event, notify=lambda text: self.emit('log', text))
+                engine = (self.engine_factory or Engine)(stop=self.stop_event,
+                                                        notify=lambda text: self.emit('log', text))
                 result = engine.check(config, allow_login=self.allow_login)
+                if self.stop_event.is_set():
+                    raise Cancelled('已停止。')
+                if version != self._settings_version:
+                    continue
+                internet = self.internet_probe(self.stop_event)
+                with self._state_lock:
+                    if self.stop_event.is_set():
+                        raise Cancelled('已停止。')
+                    if version != self._settings_version:
+                        continue
+                    result.internet_state = internet.state
+                    result.internet_message = internet.message
+                    result.internet_checked_at = internet.checked_at
+                # Callbacks may acquire a controller lock which also protects
+                # calls to update/stop. Never call them under our state lock.
                 self.emit('result', result)
-                if self.once or result.state == 'needs_attention':
-                    break
-                normal_interval = result.online or result.state == 'other_account'
-                failures = 0 if normal_interval else failures + 1
-                seconds = config.interval_minutes * 60 if normal_interval else retry_delay(failures, config.interval_minutes * 60)
-                # A changed configuration or manual check wakes the wait immediately.
+                with self._state_lock:
+                    if version != self._settings_version:
+                        continue
+                    if self.once or result.state == 'needs_attention':
+                        break
+                # Every scheduled retry follows the user's interval. Connectivity
+                # evidence never authorizes authentication or replacing an account.
+                seconds = config.interval_minutes * 60
                 self.emit('next', (time.time() + seconds, time.monotonic() + seconds))
-                self.wake_event.wait(seconds)
+                self.network_waiter.wait(seconds, self.stop_event, self.wake_event)
         except Cancelled:
             self.emit('log', '已取消当前检查；没有注销校园网。')
         except Exception as exc:

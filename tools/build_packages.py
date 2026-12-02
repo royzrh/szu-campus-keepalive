@@ -14,6 +14,7 @@ PACKAGES = {
     'windows': {
         'outputs/campus_keepalive.py': 'campus_keepalive.py',
         'outputs/campus_core.py': 'campus_core.py',
+        'outputs/campus_network.py': 'campus_network.py',
         'outputs/campus_tray.py': 'campus_tray.py',
         'outputs/campus_launcher.ps1': 'campus_launcher.ps1',
         'outputs/启动校园网保活.vbs': '启动校园网保活.vbs',
@@ -22,6 +23,7 @@ PACKAGES = {
     },
     'linux': {
         'outputs/campus_core.py': 'campus_core.py',
+        'outputs/campus_network.py': 'campus_network.py',
         'linux/campus_linux.py': 'campus_linux.py',
         'linux/auth_linux.py': 'auth_linux.py',
         'linux/platform_linux.py': 'platform_linux.py',

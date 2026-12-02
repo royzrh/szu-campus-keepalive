@@ -1,0 +1,2 @@
+# Build only in a clean ordinary CPython venv on Windows.
+PyInstaller==6.16.0

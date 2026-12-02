@@ -235,6 +235,11 @@ class AdapterTests(unittest.TestCase):
 
 
 class WorkerTests(unittest.TestCase):
+    def setUp(self):
+        probe = patch.object(core.network, 'probe_internet', return_value=core.network.InternetResult('unknown'))
+        probe.start()
+        self.addCleanup(probe.stop)
+
     def test_login_waits_until_other_account_goes_offline(self):
         for name in ('teaching', 'dorm'):
             with self.subTest(portal=name):
@@ -258,7 +263,7 @@ class WorkerTests(unittest.TestCase):
                     return auth.Engine(portals=[portal], verification_wait=0, **kwargs)
                 worker = auth.Worker(core.Settings('test', 'fake-secret', 3), emit,
                                      engine_factory=make_engine)
-                with patch.object(worker.wake_event, 'wait', return_value=False), \
+                with patch.object(worker.network_waiter, 'wait', return_value='scheduled'), \
                         patch.object(auth.time, 'time', return_value=10000.0), \
                         patch.object(auth.time, 'monotonic', return_value=1000.0):
                     worker.run()

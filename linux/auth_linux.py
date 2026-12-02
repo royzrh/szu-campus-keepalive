@@ -184,36 +184,6 @@ class Engine(core.Engine):
 
 
 class Worker(core.KeepaliveWorker):
-    """Linux engine selection without editing the user's Windows scheduler.
-
-    The short scheduling loop intentionally mirrors the existing worker;
-    shared retry/error/result types keep its behaviour compatible.
-    """
+    """Use the Linux authentication engine with the shared probe and scheduler."""
     def __init__(self, *args, engine_factory=Engine, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.engine_factory = engine_factory
-
-    def run(self):
-        failures = 0
-        try:
-            while not self.stop_event.is_set():
-                self.wake_event.clear()
-                config = self.settings
-                self.emit('checking', None)
-                engine = self.engine_factory(stop=self.stop_event, notify=lambda text: self.emit('log', text))
-                result = engine.check(config, allow_login=self.allow_login)
-                self.emit('result', result)
-                if self.once or result.state == 'needs_attention':
-                    break
-                normal_interval = result.online or result.state == 'other_account'
-                failures = 0 if normal_interval else failures + 1
-                seconds = (config.interval_minutes * 60 if normal_interval else
-                           core.retry_delay(failures, config.interval_minutes * 60))
-                self.emit('next', (time.time() + seconds, time.monotonic() + seconds))
-                self.wake_event.wait(seconds)
-        except core.Cancelled:
-            self.emit('log', '已取消当前检查；没有注销校园网。')
-        except Exception as exc:
-            self.emit('error', f'程序遇到异常（{type(exc).__name__}），本次保活已停止。')
-        finally:
-            self.emit('done', None)
+        super().__init__(*args, engine_factory=engine_factory, **kwargs)

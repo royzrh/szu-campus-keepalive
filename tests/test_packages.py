@@ -47,13 +47,13 @@ class PackageTests(unittest.TestCase):
 
     def test_windows_contains_only_its_application_and_instructions(self):
         self.assertEqual(set(self.files('windows')), {
-            'campus_core.py', 'campus_keepalive.py', 'campus_tray.py',
+            'campus_core.py', 'campus_keepalive.py', 'campus_tray.py', 'campus_network.py',
             '启动校园网保活.vbs', '排错启动.bat', 'campus_launcher.ps1', 'README.md',
         })
 
     def test_linux_contains_its_core_and_complete_web_interface(self):
         self.assertEqual(set(self.files('linux')), {
-            'campus_core.py', 'campus_linux.py', 'auth_linux.py',
+            'campus_core.py', 'campus_linux.py', 'auth_linux.py', 'campus_network.py',
             'platform_linux.py', 'desktop_linux.py', 'requirements.txt',
             'README.md', 'web/index.html', 'web/style.css', 'web/app.js',
         })
@@ -63,6 +63,18 @@ class PackageTests(unittest.TestCase):
         for platform in ('windows', 'linux'):
             with self.subTest(platform=platform):
                 self.assertEqual(self.files(platform)['campus_core.py'], expected)
+
+    def test_both_packages_import_their_bundled_network_checker(self):
+        # Omitting the child-process module breaks connectivity checks after download.
+        for platform in ('windows', 'linux'):
+            folder = self.directory / f'szu-campus-keepalive-{platform}'
+            code = (
+                'import sys; from pathlib import Path; '
+                'root = Path(sys.argv[1]); sys.path.insert(0, str(root)); '
+                'import campus_network; assert Path(campus_network.__file__).parent == root'
+            )
+            with self.subTest(platform=platform):
+                self.run_python('-c', code, folder)
 
     def test_all_bundled_python_sources_compile(self):
         for platform, files in self.contents.items():

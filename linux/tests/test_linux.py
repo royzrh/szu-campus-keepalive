@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 import subprocess
 import sys
 import tempfile
@@ -291,6 +292,68 @@ class ControllerTests(ControllerCase):
         self.assertNotIn('fake-secret', encoded)
         self.assertNotIn('"password":', encoded)
 
+    def test_snapshot_reports_saved_password_presence_without_returning_it(self):
+        snapshot = self.controller.snapshot()
+        self.assertIs(snapshot['settings'].get('has_password'), True)
+        self.assertNotIn('fake-secret', json.dumps(snapshot))
+        self.controller.save_settings({'clear_password': True})
+        self.assertIs(self.controller.snapshot()['settings'].get('has_password'), False)
+
+    def test_snapshot_keeps_internet_result_independent_from_authentication(self):
+        result = core.CheckResult(True, 'online', '认证已通过', 'teaching')
+        result.internet_state = 'offline'
+        result.internet_message = '外网连接失败 fake-secret'
+        result.internet_checked_at = '2026-12-02 10:11:12 +0800'
+        self.controller._emit(self.controller.generation, 'result', result)
+        value = self.controller.snapshot()['result']
+        self.assertTrue(value['online'])
+        self.assertEqual(value.get('internet_state'), 'offline')
+        self.assertEqual(value.get('internet_checked_at'), '2026-12-02 10:11:12 +0800')
+        self.assertIn('外网连接失败', value.get('internet_message', ''))
+        self.assertNotIn('fake-secret', json.dumps(value))
+
+    def test_legacy_result_does_not_claim_external_connectivity(self):
+        result = SimpleNamespace(online=True, state='online', message='已认证',
+                                 portal='teaching', account='test', ip='192.0.2.7',
+                                 checked_at='2026-12-02 10:00:00 +0800')
+        self.controller._emit(self.controller.generation, 'result', result)
+        value = self.controller.snapshot()['result']
+        self.assertEqual(value.get('internet_state'), 'unknown')
+        self.assertEqual(value.get('internet_message'), '')
+        self.assertEqual(value.get('internet_checked_at'), '')
+
+    def test_snapshot_exposes_only_safe_connection_detail_scalars(self):
+        result = core.CheckResult(True, 'online', '已认证', details={
+            'sum_bytes': 1048576, 'sum_seconds': 90, 'user_name': 'test',
+            'online_ip': '192.0.2.7', 'flow': '2.5', 'time': 2,
+            'password': 'fake-secret', 'error_msg': 'raw-response',
+            'uid': {'password': 'nested-secret'}, 'v4ip': ['not-an-ip'],
+            'user_balance': 100, 'fee': 20,
+        }, captures=[{'response': 'raw-body'}])
+        self.controller._emit(self.controller.generation, 'result', result)
+        value = self.controller.snapshot()['result']
+        self.assertEqual(value.get('details'), {
+            'sum_bytes': 1048576, 'sum_seconds': 90, 'user_name': 'test',
+            'online_ip': '192.0.2.7', 'flow': '2.5', 'time': 2,
+        })
+        self.assertNotIn('captures', value)
+        self.assertNotIn('secret', json.dumps(value))
+
+    def test_worker_error_clears_previous_internet_success(self):
+        result = core.CheckResult(True, 'online', '已认证')
+        result.internet_state = 'online'
+        result.internet_message = '外网可达'
+        result.internet_checked_at = '2026-12-02 10:00:00 +0800'
+        self.controller._emit(self.controller.generation, 'result', result)
+        self.controller._emit(self.controller.generation, 'error', '测试错误')
+        self.assertEqual(self.controller.snapshot()['result'].get('internet_state'), 'unknown')
+
+    def test_worker_error_does_not_expose_saved_password_in_status(self):
+        self.controller._emit(self.controller.generation, 'error', '请求失败 fake-secret')
+        value = self.controller.snapshot()['result']
+        self.assertIn('请求失败', value['message'])
+        self.assertNotIn('fake-secret', json.dumps(value))
+
     def test_logs_bounded_and_redacted(self):
         for _ in range(250): self.controller.log('sample fake-secret\nunsafe-line')
         self.assertEqual(len(self.controller.logs), 200)
@@ -325,6 +388,7 @@ class ControllerTests(ControllerCase):
             'online': True, 'state': 'online', 'message': '已确认在线',
             'portal': 'teaching', 'account': 'fake-user', 'ip': '192.0.2.10',
             'checked_at': '2026-10-18 12:00:00 +0800',
+            'internet_state': 'unknown', 'internet_message': '尚未检查互联网连接。', 'internet_checked_at': '',
         })
         self.assertNotIn('password_saved', snapshot['settings'])
         self.assertFalse((self.paths.state / 'last_response.json').exists())
