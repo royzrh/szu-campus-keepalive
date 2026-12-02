@@ -691,16 +691,9 @@ class AutoStart:
             self.command = subprocess.list2cmdline([str(exe)] + arguments)
             return
         windowed = exe.with_name('pythonw.exe')
-        self.executable = windowed if windowed.exists() else exe
+        self.executable = windowed
         self.required_files = [self.executable, self.script]
-        if windowed.is_file():
-            command = [str(windowed), '-E', '-s', str(self.script)] + arguments
-        else:
-            # Console-only distributions need the same detached launch as the BAT/VBS.
-            host = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'wscript.exe'
-            launcher = self.script.with_name('启动校园网保活.vbs')
-            self.required_files.extend([host, launcher, self.script.with_name('campus_launcher.ps1')])
-            command = [str(host), str(launcher), '--python', str(exe)] + arguments
+        command = [str(windowed), '-E', '-s', str(self.script)] + arguments
         self.command = subprocess.list2cmdline(command)
 
     def state(self) -> str:
@@ -717,6 +710,8 @@ class AutoStart:
     def set_enabled(self, enabled: bool):
         import winreg
         if enabled and not all(path.is_file() for path in self.required_files):
+            if self.executable.name.lower() == 'pythonw.exe' and not self.executable.is_file():
+                raise OSError('当前 Python 缺少 pythonw.exe，无法设置无窗口自启。请使用 Windows 下载包。')
             raise OSError('启动所需的程序文件不存在，请重新解压完整程序包。')
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, self.KEY, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:

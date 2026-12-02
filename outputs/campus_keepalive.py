@@ -709,7 +709,7 @@ if __name__ == '__main__':
         raise SystemExit(main())
     except Exception as error:
         # pythonw has no console: ensure launch errors are visible.
-        text = f'启动失败（{type(error).__name__}）。请用“排错启动.bat”查看错误，或检查 data/settings.json。'
+        text = f'启动失败（{type(error).__name__}）。请确认程序已完整解压、_internal 文件夹仍在，并检查 data/settings.json。'
         if sys.stderr:
             import traceback
             traceback.print_exc()

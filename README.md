@@ -8,8 +8,7 @@
 
 | 系统 | 下载 | 解压后的启动入口 |
 | --- | --- | --- |
-| Windows（推荐） | [下载 Windows 版 ZIP](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-windows-app.zip) | 双击 `校园网保活.exe`，无需安装 Python |
-| Windows 脚本版 | [下载 Python 脚本 ZIP](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-windows.zip) | 双击 `启动校园网保活.vbs`，需要 Python 3.10+ |
+| Windows | [下载 Windows 版 ZIP](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-windows-app.zip) | 双击 `校园网保活.exe`，无需安装 Python |
 | Linux | [下载 Linux 版 tar.gz](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-linux.tar.gz) | `python3 campus_linux.py install --desktop --open` |
 
 各个包只包含对应平台的程序和说明。[所有版本](https://github.com/xisusu-mutu/szu-campus-keepalive/releases) 页面中的 `Source code` 是完整源码。
@@ -34,23 +33,13 @@
 
 ## Windows 环境与启动
 
-推荐下载 Windows 版 ZIP，完整解压后双击 `校园网保活.exe`。它自带运行环境，不需要安装 Python、Anaconda 或浏览器驱动。保留同目录下的 `_internal` 文件夹。
+下载 Windows 版 ZIP，完整解压后双击 `校园网保活.exe`，不会弹出命令行窗口。它自带运行环境，不需要安装 Python、Anaconda 或浏览器驱动。保留同目录下的 `_internal` 文件夹。
 
 首次打开会进入“账号与设置”。填写账号、密码、认证区域和间隔，点击“开始保活”。之后可在“概览”查看状态，在“日志”查看每次检查的结果。
 
-脚本版需要 Python 3.10+ 和 Tkinter。双击 `启动校园网保活.vbs`，或在脚本目录打开 PowerShell：
-
-```powershell
-python .\campus_keepalive.py
-```
-
-脚本版会自动查找可用的 Python，不要求 Anaconda 或固定的安装目录。
-
-双击 EXE 或 VBS 不显示命令行窗口。脚本版启动失败时，可用 `排错启动.bat` 查看原因。关闭排错窗口后，已启动的保活程序会继续运行。启动记录在 `data/launcher.log`。
-
 已有保存的账号密码时，首次使用本版本会自动开始保活；以后普通启动和开机自启都会恢复上次的保活开关。缺少账号或密码时只在日志里提示，填写后点击“开始保活”即可保存并开始。
 
-勾选“开机自动保活”会保存当前设置，并立即开启保活。点击“停止保活”会记住关闭状态；直接退出程序不会关闭记住的开关。需要覆盖上次的停止状态时，也可使用 `python .\campus_keepalive.py --start`。
+勾选“开机自动保活”会保存当前设置，并立即开启保活。点击“停止保活”会记住关闭状态；直接退出程序不会关闭记住的开关。再次打开后，点击“开始保活”即可恢复。
 
 | 操作 | 用途 |
 | --- | --- |
@@ -60,7 +49,7 @@ python .\campus_keepalive.py
 | 勾选“开机自动保活” | 保存设置、开启自启，并立即开启保活 |
 | 托盘或“程序”菜单的“退出程序” | 退出进程并保留保活开关，下次启动按原状态恢复 |
 
-移动程序后，在新位置重新设置开机启动。EXE 版启动报错时，先确认压缩包已完整解压、`_internal` 文件夹没有被移动；脚本版可用 `排错启动.bat` 查看错误。
+移动程序后，在新位置重新设置开机启动。启动报错时，先确认压缩包已完整解压、`_internal` 文件夹没有被移动。
 
 完整操作见 [Windows 使用说明](outputs/使用说明.md)。
 
@@ -105,6 +94,6 @@ Linux 配置位于 `~/.config/szu-campus-keepalive/`，日志和状态位于 `~/
 - Windows：从菜单退出程序，解压新版，保留或复制原来的 `data/` 文件夹，再启动。如果换了目录或从脚本版切换到 EXE 版，重新勾选开机启动。
 - Linux：退出后台后，用新 Linux 包覆盖原程序目录，再按 [Linux 使用说明](linux/README.md#更新排错与卸载) 重新安装并启动服务。账号和状态保存在用户目录，不在下载包内。
 
-如果从源码运行，Windows 入口位于 `outputs/`，Linux 入口位于 `linux/`；上面的命令均在各自入口所在目录执行。
+需要修改源码时，Windows 入口为 `outputs/campus_keepalive.py`，需要 Python 3.10+ 和 Tkinter；Linux 入口为 `linux/campus_linux.py`。
 
 

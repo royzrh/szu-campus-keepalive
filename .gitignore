@@ -51,3 +51,6 @@ Desktop.ini
 desktop.ini
 *.tmp
 *.bak
+
+# Local agent instructions.
+AGENTS.md

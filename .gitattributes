@@ -1,8 +1,7 @@
-# Python and web source use LF on both platforms; Windows launchers keep CRLF.
+# Source files use LF on both platforms.
 .gitattributes text eol=lf
 .gitignore text eol=lf
 *.py text eol=lf
-*.ps1 text eol=crlf
 *.md text eol=lf
 *.txt text eol=lf
 *.html text eol=lf
@@ -10,5 +9,3 @@
 *.js text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
-*.bat text eol=crlf
-*.vbs text eol=crlf

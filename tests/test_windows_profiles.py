@@ -1,10 +1,12 @@
 """Separate data directories must not restore or overwrite another running app."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
@@ -49,6 +51,46 @@ class ProfileTests(unittest.TestCase):
             str(executable), '--autostart', '--data-dir', str(profile.resolve())]))
         self.assertEqual(startup.required_files, [executable])
         self.assertNotEqual(startup.NAME, 'SZUCampusKeepalive')
+
+    def test_source_without_pythonw_does_not_register_retired_launchers(self):
+        import winreg
+        for name in ('python.exe', 'campus_keepalive.py', '启动校园网保活.vbs', 'campus_launcher.ps1'):
+            (self.root / name).touch()
+        startup = core.AutoStart(script=self.root / 'campus_keepalive.py',
+                                 executable=self.root / 'python.exe')
+        startup.KEY = r'Software\CampusSourceStartupTests_' + uuid.uuid4().hex
+        def cleanup():
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, startup.KEY)
+            except FileNotFoundError:
+                pass
+        self.addCleanup(cleanup)
+        with self.assertRaises(OSError):
+            startup.set_enabled(True)
+        self.assertEqual(startup.state(), 'disabled')
+
+    def test_source_autostart_uses_pythonw_with_an_independent_profile(self):
+        probe = self.root / 'source startup.py'
+        probe.write_text(
+            'import ctypes, json, sys\nfrom pathlib import Path\n'
+            'kernel = ctypes.WinDLL("kernel32")\n'
+            'kernel.GetConsoleWindow.restype = ctypes.c_void_p\n'
+            'Path(__file__).with_suffix(".json").write_text(json.dumps({\n'
+            '    "args": sys.argv[1:], "prefix": sys.prefix,\n'
+            '    "console": kernel.GetConsoleWindow() or 0}), encoding="utf-8")\n',
+            encoding='utf-8')
+        profile = self.root / '独立配置'
+        core.configure_data_dir(profile)
+        startup = core.AutoStart(script=probe)
+        env = dict(os.environ, PYTHONHOME=str(self.root / 'missing-python'),
+                   PYTHONPATH=str(self.root / 'missing-modules'), PATH=os.environ['SystemRoot'])
+        result = subprocess.run(startup.command, env=env, cwd=self.root,
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        observed = json.loads(probe.with_suffix('.json').read_text(encoding='utf-8'))
+        self.assertEqual(observed['args'], ['--autostart', '--data-dir', str(profile.resolve())])
+        self.assertEqual(Path(observed['prefix']).resolve(), Path(sys.prefix).resolve())
+        self.assertEqual(observed['console'], 0)
 
     def test_same_profile_reuses_instance_but_different_profile_does_not(self):
         locks = []
