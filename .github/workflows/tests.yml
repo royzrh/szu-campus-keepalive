@@ -33,7 +33,14 @@ jobs:
         run: python -B -m unittest discover -s tests -p test_connectivity.py -v
       - name: Test independent Windows configuration profiles
         if: runner.os == 'Windows'
-        run: python -B -m unittest discover -s tests -p test_windows_profiles.py -v
+        run: |
+          python -B -m unittest discover -s tests -p test_windows_profiles.py -v 2>&1 | Tee-Object -Variable testOutput
+          if ($LASTEXITCODE -ne 0) {
+            $failure = ($testOutput | Select-Object -Last 50) -join "`n"
+            $failure = $failure.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error::$failure"
+            exit 1
+          }
       - name: Test Windows launchers with an isolated Python installation
         if: runner.os == 'Windows'
         run: python -B -m unittest discover -s tests -p test_windows_launchers.py -v

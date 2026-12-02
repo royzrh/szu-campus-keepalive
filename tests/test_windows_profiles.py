@@ -43,8 +43,10 @@ class ProfileTests(unittest.TestCase):
         core.configure_data_dir(profile)
         with patch.object(sys, 'frozen', True, create=True):
             startup = core.AutoStart(executable=executable)
+        # Windows runners can expose TEMP through an 8.3 path. The saved
+        # command uses the same directory's resolved spelling.
         self.assertEqual(startup.command, subprocess.list2cmdline([
-            str(executable), '--autostart', '--data-dir', str(profile)]))
+            str(executable), '--autostart', '--data-dir', str(profile.resolve())]))
         self.assertEqual(startup.required_files, [executable])
         self.assertNotEqual(startup.NAME, 'SZUCampusKeepalive')
 
