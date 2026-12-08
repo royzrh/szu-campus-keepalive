@@ -10,8 +10,10 @@ from ctypes import wintypes as wt
 import struct
 
 
-WINDOW_CLASS = 'SZUCampusKeepalive.TrayWindow'
-WINDOW_TITLE = 'SZUCampusKeepalive.Tray'
+from campus_core import APP_ID
+
+WINDOW_CLASS = APP_ID + '.TrayWindow'
+WINDOW_TITLE = APP_ID + '.Tray'
 
 
 def configure_profile(data_dir=None):
@@ -19,8 +21,8 @@ def configure_profile(data_dir=None):
     global WINDOW_CLASS, WINDOW_TITLE
     identity = profile_id(data_dir)
     suffix = '_' + identity if identity else ''
-    WINDOW_CLASS = 'SZUCampusKeepalive.TrayWindow' + suffix
-    WINDOW_TITLE = 'SZUCampusKeepalive.Tray' + suffix
+    WINDOW_CLASS = APP_ID + '.TrayWindow' + suffix
+    WINDOW_TITLE = APP_ID + '.Tray' + suffix
 
 
 TRAY_MESSAGE = 0x8001

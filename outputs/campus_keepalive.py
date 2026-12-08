@@ -25,6 +25,8 @@ import webbrowser
 
 import campus_core as core
 import campus_tray
+from campus_background import ASSET_DIR, BackgroundSlideshow
+from campus_theme import GlassSurface, GlassTabs
 from campus_controls import NumberStepper
 
 MODE_LABELS = {'自动兼容两区': 'auto', '仅教学区': 'teaching', '仅宿舍区': 'dorm'}
@@ -44,6 +46,19 @@ class CampusApp:
         self.tray = None
         self.hidden_to_tray = False
         self.hide_notice_shown = False
+        self.background = None
+        self.background_resize_token = None
+        self.background_layout = None
+        self.background_preferences = core.DATA_DIR / 'appearance.json'
+        self.background_paused = False
+        background_interval = 15.0
+        try:
+            appearance = json.loads(self.background_preferences.read_text(encoding='utf-8'))
+            background_interval = BackgroundSlideshow.valid_interval(appearance.get('interval_seconds', 15))
+            self.background_paused = bool(appearance.get('paused', False))
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        self.background_seconds = background_interval
         self.store = core.SettingsStore()
         self.run_store = core.RunStateStore()
         self.startup = core.AutoStart()
@@ -95,21 +110,24 @@ class CampusApp:
         # Tk font sizes scale with Windows DPI; fixed pixel dimensions hid the logs.
         scale = max(1.0, root.winfo_fpixels('1i') / 96)
         width = min(round(720 * scale), root.winfo_screenwidth() - 60)
-        height = min(round(690 * scale), root.winfo_screenheight() - 100)
+        height = min(round(760 * scale), root.winfo_screenheight() - 100)
         root.geometry(f'{width}x{height}')
-        root.minsize(min(width, round(660 * scale)), min(height, round(630 * scale)))
+        root.minsize(min(width, round(660 * scale)), min(height, round(690 * scale)))
         root.configure(bg='#f5f7fa')
         style = ttk.Style(root)
         style.theme_use('clam')
-        style.configure('.', font=('Microsoft YaHei UI', 10), background='#f5f7fa', foreground='#182b43')
-        style.configure('TButton', padding=(12, 8))
-        style.configure('Stepper.TButton', font=('Microsoft YaHei UI', 13, 'bold'), padding=(8, 4))
-        style.configure('Accent.TButton', background='#245eda', foreground='white')
-        style.map('Accent.TButton', background=[('active', '#174fc6'), ('disabled', '#98a7bf')])
+        style.configure('.', font=('Microsoft YaHei UI', 10), background='#ffffff', foreground='#243047')
+        style.configure('TButton', padding=(12, 8), background='white', bordercolor='#a8afbb',
+                        lightcolor='white', darkcolor='#a8afbb', focusthickness=2, focuscolor='#994b65')
+        style.map('TButton', background=[('active', '#f6edf1'), ('pressed', '#ead8e0')],
+                  foreground=[('disabled', '#767e8a')])
+        style.configure('Accent.TButton', background='#f5e9ee', foreground='#71354b',
+                        font=('Microsoft YaHei UI', 10, 'bold'), bordercolor='#ad778c')
+        style.map('Accent.TButton', background=[('active', '#ead5df'), ('disabled', '#eeeef1')])
         style.configure('TNotebook', background='#f5f7fa', borderwidth=0)
-        style.configure('TNotebook.Tab', padding=(18, 9), background='#e9eef5')
+        style.configure('TNotebook.Tab', padding=(18, 9), background='#f1f3f6')
         style.map('TNotebook.Tab', background=[('selected', 'white')],
-                  foreground=[('selected', '#174fc6')])
+                  foreground=[('selected', '#71354b')])
         style.configure('Startup.TCheckbutton', font=('Microsoft YaHei UI', 10, 'bold'),
                         background='white', padding=(round(12 * scale), round(10 * scale)),
                         indicatorsize=round(24 * scale), indicatormargin=(0, 0, round(10 * scale), 0),
@@ -127,20 +145,38 @@ class CampusApp:
         style.configure('Status.TLabel', background='white', font=('Microsoft YaHei UI', 16, 'bold'))
         style.configure('Small.TLabel', foreground='#53657b', font=('Microsoft YaHei UI', 9))
         style.configure('Hint.TLabel', background='white', foreground='#53657b', font=('Microsoft YaHei UI', 9))
-        style.configure('TEntry', fieldbackground='white', padding=6)
-        style.configure('TSpinbox', fieldbackground='white', padding=6)
-        style.configure('TCombobox', fieldbackground='white', padding=5)
+        for input_style in ('TEntry', 'TSpinbox', 'TCombobox'):
+            style.configure(input_style, fieldbackground='white', padding=6, foreground='#243047',
+                            bordercolor='#9ba7b9', lightcolor='white', darkcolor='#9ba7b9')
+            style.map(input_style, bordercolor=[('focus', '#994b65')],
+                      fieldbackground=[('readonly', 'white')], foreground=[('readonly', '#243047')])
+        style.configure('Stepper.TButton', font=('Microsoft YaHei UI', 13, 'bold'), padding=(8, 4))
+        style.configure('Wallpaper.TButton', padding=(8, 4), font=('Microsoft YaHei UI', 9))
         outer = ttk.Frame(root, padding=round(16 * scale))
         outer.pack(fill='both', expand=True)
-        header = ttk.Frame(outer)
-        header.pack(fill='x', pady=(0, round(12 * scale)))
-        ttk.Label(header, text='校园网保活 · 版本1', font=('Microsoft YaHei UI', 19, 'bold')).pack(anchor='w')
+        header = ttk.Frame(outer, padding=(10, 10))
+        header.pack(fill='x', pady=(round(16 * scale), round(18 * scale)))
+        ttk.Label(header, text='校园网保活 · 版本2', font=('Microsoft YaHei UI', 19, 'bold')).pack(anchor='w')
         self.clock = tk.StringVar(value='系统时间：—')
         ttk.Label(header, textvariable=self.clock, style='Small.TLabel').pack(anchor='w', pady=(4, 0))
 
         # Keep shared controls outside the notebook so actions use the same form
         # values even when the account page is hidden.
-        footer = ttk.Frame(outer)
+        wallpaper_bar = ttk.Frame(outer, padding=(8, 6))
+        wallpaper_bar.pack(side='bottom', fill='x', pady=(round(10 * scale), 0))
+        self.background_caption = tk.StringVar(value='背景图片')
+        ttk.Label(wallpaper_bar, textvariable=self.background_caption, style='Small.TLabel').pack(side='left')
+        self.next_background_button = ttk.Button(wallpaper_bar, text='下一张', style='Wallpaper.TButton',
+                                                 command=lambda: self.background.next())
+        self.next_background_button.pack(side='right', padx=(4, 0))
+        self.previous_background_button = ttk.Button(wallpaper_bar, text='上一张', style='Wallpaper.TButton',
+                                                     command=lambda: self.background.previous())
+        self.previous_background_button.pack(side='right', padx=(4, 0))
+        self.pause_background_button = ttk.Button(wallpaper_bar,
+                text='继续轮换' if self.background_paused else '暂停轮换', style='Wallpaper.TButton',
+                command=self.toggle_background)
+        self.pause_background_button.pack(side='right', padx=(4, 0))
+        footer = ttk.Frame(outer, padding=6)
         footer.pack(side='bottom', fill='x', pady=(round(12 * scale), 0))
         for column in range(3):
             footer.columnconfigure(column, weight=1)
@@ -166,6 +202,8 @@ class CampusApp:
                             (self.logs_tab, '日志')):
             self.notebook.add(page, text=title)
         self.notebook.enable_traversal()
+        tabs = GlassTabs(outer, self.notebook)
+        tabs.pack(fill='x', before=self.notebook)
         for number, page in enumerate((self.overview_tab, self.settings_tab, self.logs_tab), 1):
             root.bind(f'<Alt-Key-{number}>', lambda event, target=page: self.notebook.select(target))
         root.bind('<Control-s>', lambda event: self.save())
@@ -249,6 +287,19 @@ class CampusApp:
             self.settings.username and self.settings.password) else '')
         ttk.Label(config, textvariable=self.settings_notice, style='Hint.TLabel', wraplength=round(460 * scale)).grid(
             row=4, column=0, columnspan=2, sticky='w', pady=(16, 0))
+        ttk.Separator(config).grid(row=5, column=0, columnspan=2, sticky='ew', pady=(16, 8))
+        ttk.Label(config, text='换图间隔 / 秒', style='Page.TLabel').grid(row=6, column=0, sticky='w', pady=8)
+        background_options = ttk.Frame(config, style='Page.TFrame')
+        background_options.grid(row=6, column=1, sticky='ew', pady=8)
+        background_options.columnconfigure(0, weight=1)
+        self.background_interval = tk.StringVar(value=f'{self.background_seconds:g}')
+        self.background_stepper = NumberStepper(background_options, self.background_interval, 5, 3600, 5)
+        self.background_interval_entry = self.background_stepper.entry
+        self.background_stepper.grid(row=0, column=0, sticky='ew')
+        ttk.Button(background_options, text='应用', command=self.apply_background_settings).grid(row=0, column=1, padx=(8, 0))
+        self.background_notice = tk.StringVar(value='')
+        ttk.Label(config, textvariable=self.background_notice, style='Hint.TLabel',
+                  wraplength=round(460 * scale)).grid(row=7, column=0, columnspan=2, sticky='w', pady=(4, 0))
 
         self.log_text = scrolledtext.ScrolledText(self.logs_tab, height=8, wrap='word', font=('Microsoft YaHei UI', 9),
                                                 bg='white', fg='#26394f', relief='flat', state='disabled')
@@ -263,6 +314,78 @@ class CampusApp:
         program.add_command(label='退出程序（保留保活状态）', command=self.close)
         menu.add_cascade(label='程序', menu=program)
         root.configure(menu=menu)
+        self.glass = GlassSurface(root, outer, ((header, .70), (tabs, .70), (self.notebook, .70),
+                                                (footer, .70), (wallpaper_bar, .70)))
+        self.background = BackgroundSlideshow(root, ASSET_DIR, self.paint_background,
+                                               interval_seconds=self.background_seconds)
+        if self.background_paused or root.state() in ('withdrawn', 'iconic'):
+            self.background.pause()
+        root.bind('<Configure>', self.schedule_background_resize, add='+')
+        root.bind('<FocusIn>', self.schedule_background_resize, add='+')
+        root.bind('<FocusOut>', self.schedule_background_resize, add='+')
+        root.bind('<Map>', self.background_visibility, add='+')
+        root.bind('<Unmap>', self.background_visibility, add='+')
+        self.notebook.bind('<<NotebookTabChanged>>', self.schedule_background_resize, add='+')
+        self.schedule_background_resize()
+
+    def paint_background(self, frame):
+        if not self.closed and frame.size == (self.root.winfo_width(), self.root.winfo_height()):
+            self.glass.paint(frame)
+            if self.background_caption.get() != self.background.title:
+                self.background_caption.set(self.background.title)
+
+    def schedule_background_resize(self, event=None):
+        if self.closed:
+            return
+        if self.background_resize_token is not None:
+            self.root.after_cancel(self.background_resize_token)
+        self.background_resize_token = self.root.after(100, self.resize_background)
+
+    def resize_background(self):
+        self.background_resize_token = None
+        if not self.closed and self.background and self.root.state() not in ('withdrawn', 'iconic'):
+            layout = (self.root.winfo_width(), self.root.winfo_height(), self.glass.layout_signature())
+            if layout == self.background_layout:
+                return
+            self.background_layout = layout
+            self.background.resize(self.root.winfo_width(), self.root.winfo_height())
+
+    def background_visibility(self, event=None):
+        if self.closed or not self.background or (event is not None and event.widget != self.root):
+            return
+        if self.root.state() in ('withdrawn', 'iconic') or self.hidden_to_tray or self.background_paused:
+            self.background.pause()
+        else:
+            self.background.resume()
+            self.schedule_background_resize()
+
+    def save_background_preferences(self):
+        data = {'interval_seconds': self.background_seconds, 'paused': self.background_paused}
+        try:
+            temporary = self.background_preferences.with_suffix('.tmp')
+            temporary.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+            temporary.replace(self.background_preferences)
+        except OSError as exc:
+            self.log('背景设置未保存：' + str(exc))
+            self.background_notice.set('背景设置未保存，请检查程序目录是否可写。')
+
+    def toggle_background(self):
+        self.background_paused = not self.background_paused
+        self.pause_background_button.configure(text='继续轮换' if self.background_paused else '暂停轮换')
+        self.background_visibility()
+        self.save_background_preferences()
+
+    def apply_background_settings(self):
+        try:
+            seconds = BackgroundSlideshow.valid_interval(self.background_interval.get())
+        except ValueError as exc:
+            self.background_notice.set(str(exc))
+            return
+        self.background_seconds = seconds
+        self.background_interval.set(f'{seconds:g}')
+        self.background.set_interval(seconds)
+        self.background_notice.set('')
+        self.save_background_preferences()
 
     def toggle_details(self):
         self.details_expanded = not self.details_expanded
@@ -293,6 +416,7 @@ class CampusApp:
             return
         self.root.withdraw()
         self.hidden_to_tray = True
+        self.background.pause()
         running = self.worker is not None and not self.worker.once
         status = '定时保活继续运行。' if running else '窗口已隐藏；未开启定时保活。'
         self.log('已隐藏到右下角托盘；' + status)
@@ -308,6 +432,7 @@ class CampusApp:
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
+        self.background_visibility()
         if hidden:
             self.log('窗口已从托盘恢复。')
 
@@ -619,6 +744,9 @@ class CampusApp:
         if self.worker:
             self.worker.stop()
         self.closed = True
+        if self.background:
+            self.background.close()
+            self.glass.close()
         if self.run_state_error:
             self.log('程序退出；' + self.run_state_error)
         else:

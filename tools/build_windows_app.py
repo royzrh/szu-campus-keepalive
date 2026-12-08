@@ -19,7 +19,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 1
+VERSION = 2
 APP_NAME = f'校园网保活-版本{VERSION}'
 PACKAGE_NAME = f'szu-campus-keepalive-v{VERSION}-windows'
 

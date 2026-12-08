@@ -37,7 +37,7 @@ class WindowsAppTests(unittest.TestCase):
         with zipfile.ZipFile(os.environ['CAMPUS_WINDOWS_APP_ZIP']) as archive:
             cls.members = archive.namelist()
             archive.extractall(cls.folder)
-        cls.exe = cls.folder / '校园网保活-版本1.exe'
+        cls.exe = cls.folder / '校园网保活-版本2.exe'
         cls.user = ctypes.WinDLL('user32', use_last_error=True)
         cls.user.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM]
         cls.user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -62,7 +62,7 @@ class WindowsAppTests(unittest.TestCase):
             if process.poll() is None:
                 # WM_CLOSE targets only this test process's tray; it uses normal cleanup.
                 for hwnd, kind, _ in self.windows(process.pid):
-                    if kind.startswith('SZUCampusKeepalive.TrayWindow'):
+                    if kind.startswith('SZUCampusKeepalive2.TrayWindow'):
                         self.user.PostMessageW(hwnd, 0x10, 0, 0)
                 try:
                     process.wait(timeout=4)
@@ -157,6 +157,8 @@ class WindowsAppTests(unittest.TestCase):
         metadata = json.loads((self.folder / 'BUILD-INFO.json').read_text(encoding='utf-8'))
         self.assertEqual(metadata['python_implementation'], 'CPython')
         self.assertTrue(list((self.folder / '_internal').glob('python3*.dll')))
+        pictures = list((self.folder / '_internal' / 'assets' / 'backgrounds').glob('*'))
+        self.assertEqual(len(pictures), 9)
 
     def test_default_status_result_uses_data_beside_executable(self):
         # --status never acquires the GUI mutex, so the real default profile is untouched.

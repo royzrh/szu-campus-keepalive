@@ -33,7 +33,8 @@ import urllib.request
 
 import campus_network as network
 
-APP_TITLE = '深圳大学校园网保活 · 版本1'
+APP_ID = 'SZUCampusKeepalive2'
+APP_TITLE = '深圳大学校园网保活 · 版本2'
 DORM_BASE = 'http://172.30.255.42'
 TEACHING_BASE = 'https://net.szu.edu.cn'
 PORTAL_NAMES = {'teaching': '教学区 / 深澜', 'dorm': '宿舍区 / Dr.COM'}
@@ -57,7 +58,7 @@ def configure_data_dir(path=None):
     global DATA_DIR, SETTINGS_FILE, APP_TITLE
     DATA_DIR = Path(path).expanduser().resolve() if path is not None else DEFAULT_DATA_DIR
     SETTINGS_FILE = DATA_DIR / 'settings.json'
-    APP_TITLE = '深圳大学校园网保活 · 版本1' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
+    APP_TITLE = '深圳大学校园网保活 · 版本2' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
     return DATA_DIR
 
 
@@ -674,7 +675,7 @@ class RunStateStore:
 
 class AutoStart:
     KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
-    NAME = 'SZUCampusKeepalive'
+    NAME = APP_ID
 
     def __init__(self, script=None, executable=None):
         self.script = Path(script or APP_DIR / 'campus_keepalive.py').resolve()
@@ -733,7 +734,7 @@ class SingleInstance:
         self.kernel.CreateMutexW.restype = wintypes.HANDLE
         self.kernel.CloseHandle.argtypes = [wintypes.HANDLE]
         self.kernel.CloseHandle.restype = wintypes.BOOL
-        name = r'Local\SZUCampusKeepaliveGui'
+        name = 'Local\\' + APP_ID + 'Gui'
         if profile_id():
             name += '_' + profile_id()
         self.handle = self.kernel.CreateMutexW(None, False, name)

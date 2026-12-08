@@ -119,8 +119,8 @@ class ProfileTests(unittest.TestCase):
             self.assertTrue(all(a != b for a, b in zip(first, second)))
             core.configure_data_dir(None)
             campus_tray.configure_profile(core.DATA_DIR)
-            self.assertEqual(campus_tray.WINDOW_CLASS, 'SZUCampusKeepalive.TrayWindow')
-            self.assertEqual(core.AutoStart().NAME, 'SZUCampusKeepalive')
+            self.assertEqual(campus_tray.WINDOW_CLASS, 'SZUCampusKeepalive2.TrayWindow')
+            self.assertEqual(core.AutoStart().NAME, 'SZUCampusKeepalive2')
         finally:
             core.configure_data_dir(self.original)
             campus_tray.configure_profile(core.DATA_DIR)

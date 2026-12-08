@@ -75,12 +75,8 @@ class GuiTests(unittest.TestCase):
         self.root.geometry(f'{width}x{height}')
         self.root.deiconify()
         self.root.update()
-        controls = self.app.settings_tab.winfo_children()
-        buttons = [button for group in controls for button in group.winfo_children()
-                   if isinstance(button, gui.ttk.Button) and str(button.cget('text')) in ('−', '+')]
-        self.assertEqual(len(buttons), 2, 'The interval needs two full-size minus/plus buttons')
-        minus, plus = sorted(buttons, key=lambda button: button.winfo_rootx())
-        for button in buttons:
+        minus, plus = self.app.keepalive_stepper.minus, self.app.keepalive_stepper.plus
+        for button in (minus, plus, self.app.background_stepper.minus, self.app.background_stepper.plus):
             self.assertGreaterEqual(button.winfo_height(), 32)
             self.assertGreaterEqual(button.winfo_width(), 40)
             self.assertLessEqual(button.winfo_rootx() + button.winfo_width(),
@@ -97,6 +93,29 @@ class GuiTests(unittest.TestCase):
         plus.invoke()
         self.assertEqual(self.app.interval.get(), '1440')
 
+    def test_translucent_tabs_work_with_mouse_and_keyboard(self):
+        self.root.deiconify()
+        self.root.update()
+        pending, navigation = [self.root], {}
+        while pending:
+            widget = pending.pop()
+            pending.extend(widget.winfo_children())
+            if isinstance(widget, gui.ttk.Button) and str(widget.cget('text')) in ('概览', '账号与设置', '日志'):
+                navigation[str(widget.cget('text'))] = widget
+        self.assertEqual(set(navigation), {'概览', '账号与设置', '日志'},
+                         'The tab bar should use the same translucent controls as the panels')
+        navigation['日志'].invoke()
+        self.root.update()
+        self.assertEqual(self.app.notebook.select(), str(self.app.logs_tab))
+        navigation['账号与设置'].invoke()
+        self.root.update()
+        self.app.username_entry.focus_force()
+        self.root.update()
+        self.root.event_generate('<Control-Tab>')
+        self.root.update()
+        self.assertEqual(self.app.notebook.select(), str(self.app.logs_tab))
+        self.assertTrue(navigation['日志'].instate(['selected']))
+
     def test_startup_checkbox_reads_real_store_not_saved_preference(self):
         self.assertFalse(self.app.startup_checked.get())
         self.assertEqual(self.app.startup_text.get(), '未开启')
@@ -111,12 +130,86 @@ class GuiTests(unittest.TestCase):
         self.root.update()
         self.assertGreaterEqual(self.app.log_text.winfo_height(), 140)
 
+    def test_interval_adjust_buttons_are_large_and_change_the_value(self):
+        self.app.notebook.select(self.app.settings_tab)
+        self.root.deiconify()
+        self.root.update()
+        plus = self.app.background_stepper.plus
+        self.assertGreaterEqual(plus.winfo_width(), 32)
+        self.assertGreaterEqual(plus.winfo_height(), 28)
+        plus.invoke()
+        self.assertEqual(self.app.background_interval.get(), '20')
+        self.app.background_stepper.minus.invoke()
+        self.assertEqual(self.app.background_interval.get(), '15')
+
+    def test_maximized_window_does_not_pause_background(self):
+        self.root.deiconify()
+        self.root.state('zoomed')
+        self.root.update()
+        self.app.background_visibility()
+        self.assertIsNone(self.app.background.paused_at)
+
+    def test_authentication_dropdown_remains_usable_during_background_redraw(self):
+        callback_errors = []
+        self.root.report_callback_exception = lambda kind, exc, trace: callback_errors.append(exc)
+        self.app.notebook.select(self.app.settings_tab)
+        self.root.deiconify()
+        self.root.update()
+        pending = [self.app.settings_tab]
+        while pending:
+            widget = pending.pop()
+            if widget.winfo_class() == 'TCombobox':
+                combo = widget
+                break
+            pending.extend(widget.winfo_children())
+        else:
+            self.fail('Authentication area selector is missing')
+        self.root.tk.call('ttk::combobox::Post', str(combo))
+        popup = str(self.root.tk.call('ttk::combobox::PopdownWindow', str(combo)))
+        listbox = popup + '.f.l'
+        try:
+            self.root.tk.call('focus', '-force', listbox)
+            self.root.update()
+            self.assertEqual(callback_errors, [], 'Opening the selector must not raise callback errors')
+            try:
+                self.app.resize_background()
+                self.app.background.next()
+            except (KeyError, tk.TclError) as exc:
+                self.fail(f'Background redraw broke the open authentication selector: {exc}')
+            self.root.tk.call(listbox, 'selection', 'clear', 0, 'end')
+            self.root.tk.call(listbox, 'selection', 'set', 1)
+            self.root.tk.call(listbox, 'activate', 1)
+            self.root.tk.call('event', 'generate', listbox, '<KeyPress-Return>')
+            self.root.update()
+            self.assertEqual(self.app.mode.get(), '仅教学区')
+            self.assertEqual(callback_errors, [], 'Opening the selector must not raise callback errors')
+        finally:
+            self.root.tk.call('ttk::combobox::Unpost', str(combo))
+
+    def test_unchanged_layout_does_not_repeat_background_rendering(self):
+        self.app.background_paused = True
+        self.root.deiconify()
+        self.root.update()
+        self.app.resize_background()
+        frames = []
+        draw = self.app.background.on_frame
+        def record(frame):
+            frames.append(frame.size)
+            draw(frame)
+        self.app.background.on_frame = record
+        for _ in range(6):
+            self.app.resize_background()
+        self.assertEqual(frames, [], 'Unchanged layout must not trigger image work')
+        self.root.geometry(f'{self.root.winfo_width() + 40}x{self.root.winfo_height()}')
+        self.root.update_idletasks()
+        self.app.resize_background()
+        self.assertTrue(frames, 'A real resize must still repaint')
+
     def test_startup_control_is_large_and_keyboard_focusable(self):
         scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         control = self.app.startup_check
         style = gui.ttk.Style(self.root)
-        self.assertEqual(control.cget('style'), 'Startup.TCheckbutton')
-        self.assertGreaterEqual(int(style.lookup('Startup.TCheckbutton', 'indicatorsize')), round(24 * scale))
+        self.assertGreaterEqual(int(style.lookup(control.cget('style'), 'indicatorsize')), round(24 * scale))
         self.assertGreaterEqual(control.winfo_reqheight(), round(44 * scale) - 1)
         self.assertEqual(str(control.cget('takefocus')), '1')
 
@@ -484,6 +577,48 @@ class GuiTests(unittest.TestCase):
                 self.assertTrue(content.winfo_viewable())
                 self.assertTrue(self.app.start_button.winfo_viewable())
                 self.assertTrue(self.app.save_button.winfo_viewable())
+
+    def test_background_controls_keep_form_and_pages_usable(self):
+        self.assertTrue(hasattr(self.app, 'background'), 'The full-window background is missing')
+        self.root.deiconify()
+        self.root.update()
+        self.app.notebook.select(self.app.settings_tab)
+        self.app.username_entry.delete(0, 'end')
+        self.app.username_entry.insert(0, 'local-test-user')
+        self.app.pause_background_button.invoke()
+        before = self.app.background.frame.tobytes()
+        self.app.next_background_button.invoke()
+        self.root.update()
+        self.assertNotEqual(self.app.background.frame.tobytes(), before)
+        self.assertEqual(self.app.username_entry.get(), 'local-test-user')
+        self.app.notebook.select(self.app.logs_tab)
+        self.root.update()
+        self.assertTrue(self.app.log_text.winfo_viewable())
+        self.assertTrue(self.app.start_button.winfo_viewable())
+        self.assertEqual(float(self.root.attributes('-alpha')), 1.0)
+
+    def test_background_pause_survives_hide_and_restore(self):
+        self.assertTrue(hasattr(self.app, 'background'), 'The slideshow is missing')
+        self.root.deiconify()
+        self.root.update()
+        self.app.pause_background_button.invoke()
+        self.app.hide_window()
+        self.app.show_window()
+        self.root.update()
+        self.assertEqual(self.app.pause_background_button.cget('text'), '继续轮换')
+        self.assertIsNotNone(self.app.background.paused_at)
+        self.app.pause_background_button.invoke()
+        self.assertIsNone(self.app.background.paused_at)
+
+    def test_background_settings_persist_independently_of_credentials(self):
+        self.assertTrue(hasattr(self.app, 'background_interval'), 'Separate picture timing is missing')
+        self.app.background_interval.set('30')
+        self.app.apply_background_settings()
+        self.app.pause_background_button.invoke()
+        self.reopen(initial_probe=False)
+        self.assertEqual(self.app.background_interval.get(), '30')
+        self.assertEqual(self.app.pause_background_button.cget('text'), '继续轮换')
+        self.assertEqual(self.app.interval.get(), '15')
 
     def test_missing_credentials_opens_settings_without_automatic_work(self):
         self.store.load.return_value = core.Settings()
