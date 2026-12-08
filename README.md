@@ -1,99 +1,68 @@
 # 深圳大学校园网保活
 
-支持 Windows 和 Linux，兼容宿舍区 Dr.COM 和教学区深澜认证。Linux 教学区使用学校官方 [portal](https://www1.szu.edu.cn/nc/view.asp?id=639)。
+支持宿舍区和教学区登录，断线后自动重试。Linux 教学区使用学校官方 [portal](https://www1.szu.edu.cn/nc/view.asp?id=639)。
 
-## 下载
+## 下载和启动
 
-只需下载自己系统对应的压缩包，解压后即可按下方说明使用，无须下载另一平台或完整仓库。
+选一个适合自己的版本即可，每个包只包含对应系统的文件。
 
-| 系统 | 下载 | 解压后的启动入口 |
+| 版本 | 下载页面 | 解压后怎么启动 |
 | --- | --- | --- |
-| Windows | [下载 Windows 版 ZIP](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-windows-app.zip) | 双击 `校园网保活.exe`，无需安装 Python |
-| Linux | [下载 Linux 版 tar.gz](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-linux.tar.gz) | `python3 campus_linux.py install --desktop --open` |
+| 版本1 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-windows) | 双击第一层的 `校园网保活-版本1.exe` |
+| 版本1 · Linux | [下载 Linux 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-linux) | 在解压目录运行 `sh start.sh` |
+| 版本2 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version2-windows) | 双击第一层的 `校园网保活-版本2.exe` |
 
-各个包只包含对应平台的程序和说明。[所有版本](https://github.com/xisusu-mutu/szu-campus-keepalive/releases) 页面中的 `Source code` 是完整源码。
+版本1使用浅色界面。版本2在相同保活功能上加入图片轮换，默认每15秒换一张，切换时渐隐渐明，也可以暂停或手动换图。
 
-| | Windows 桌面版 | Linux 版 |
-| --- | --- | --- |
-| 界面 | Tkinter 窗口与系统托盘 | 应用图标打开网页面板，也支持 SSH 隧道访问 |
-| 后台与自启 | 系统托盘、用户登录启动项 | systemd 用户服务、Linger 开机运行 |
-| 密码保存 | Windows DPAPI | Fernet |
+Windows 包自带运行环境，无需安装 Python、Anaconda 或浏览器驱动。完整解压到一个文件夹，保留 EXE 旁的 `_internal` 文件夹。Linux 的依赖和官方客户端安装方法见 [Linux 使用说明](linux/README.md)。下载页面中的 `Source code` 是源码，日常使用选择上表对应的 ZIP 或 tar.gz 即可。
 
-## 功能
+## 第一次使用
 
-- 自动识别教学区与宿舍区，也可手动选择认证区域。
-- 分别显示校园网认证和外网连接结果，认证成功但外网不可用时也能看出来。
-- 界面分为“概览”“账号与设置”“日志”，连接详情可以展开查看。
-- 保活间隔为 0.5～1440 分钟，默认 15 分钟。
-- 其他账号在线时继续保活，按同一间隔等待检查；对方离线后再登录，不注销或替换其他账号。
-- 开机启动状态与复选框，支持开始、停止和立即检查。
-- Windows 托盘运行，Linux 后台服务与桌面入口。
-- 带时间戳的运行日志和日志轮转。
-- 网络地址或路由变化、电脑从休眠恢复后，会提前检查连接。
+打开“账号与设置”，填写账号、密码、认证区域和保活间隔，然后点击“开始保活”。默认每15分钟检查一次，可设置为0.5～1440分钟。间隔旁的 `− / +` 按钮可以直接调节数值。
 
-## Windows 环境与启动
+“概览”分别显示校园网认证、外网连接、最近检查和下次检查时间。“日志”记录每轮检查结果。网络地址变化或电脑从休眠恢复后，程序会提前检查。
 
-下载 Windows 版 ZIP，完整解压后双击 `校园网保活.exe`，不会弹出命令行窗口。它自带运行环境，不需要安装 Python、Anaconda 或浏览器驱动。保留同目录下的 `_internal` 文件夹。
+自动模式兼容宿舍区和教学区，也可以手动选择。检测到其他账号在线时，程序会继续定时等待，等对方离线后再登录自己的账号。
 
-首次打开会进入“账号与设置”。填写账号、密码、认证区域和间隔，点击“开始保活”。之后可在“概览”查看状态，在“日志”查看每次检查的结果。
+## Windows 后台运行和开机启动
 
-已有保存的账号密码时，首次使用本版本会自动开始保活；以后普通启动和开机自启都会恢复上次的保活开关。缺少账号或密码时只在日志里提示，填写后点击“开始保活”即可保存并开始。
+- 点右上角 ×，窗口会收进右下角托盘，保活继续运行。
+- 点击托盘中的蓝色 N 图标，或再次双击 EXE，可以重新打开窗口。
+- 勾选“开机自动保活”，会保存设置、开始保活，并在以后登录 Windows 时启动程序。
+- 点击“停止保活”，会停止检查并记住关闭状态。
+- 在“程序”菜单或托盘菜单里选择“退出程序”，会结束进程，保留原来的保活开关。下次启动按上次状态恢复。
 
-勾选“开机自动保活”会保存当前设置，并立即开启保活。点击“停止保活”会记住关闭状态；直接退出程序不会关闭记住的开关。再次打开后，点击“开始保活”即可恢复。
+缺少账号或密码时，程序会在日志里提示；填写后点击“开始保活”。更多操作见 [Windows 使用说明](outputs/使用说明.md)。
 
-| 操作 | 用途 |
-| --- | --- |
-| 窗口右上角 × | 隐藏到托盘 |
-| 托盘“显示窗口” | 恢复界面 |
-| “停止保活” | 停止定时检查，并在下次启动时保持停止 |
-| 勾选“开机自动保活” | 保存设置、开启自启，并立即开启保活 |
-| 托盘或“程序”菜单的“退出程序” | 退出进程并保留保活开关，下次启动按原状态恢复 |
+## Linux 启动
 
-移动程序后，在新位置重新设置开机启动。启动报错时，先确认压缩包已完整解压、`_internal` 文件夹没有被移动。
-
-完整操作见 [Windows 使用说明](outputs/使用说明.md)。
-
-## Linux 环境与启动
-
-学校官方说明与下载入口：**[教学办公区Linux用户脚本认证指南（深圳大学信息中心）](https://www1.szu.edu.cn/nc/view.asp?id=639)**。
-
-按 [Linux 使用说明](linux/README.md) 准备 Python 3.10+、依赖和官方 `portal` 客户端。官方客户端适用于 Linux x86-64。
-
-下载 Linux 版并解压，在解压后的程序目录，以当前用户执行：
+桌面用户在解压后的文件夹中运行：
 
 ```bash
-python3 campus_linux.py install --desktop --open
+sh start.sh
 ```
 
-以后在应用菜单搜索 **SZU 校园网保活**，或双击桌面快捷方式，即可打开面板。首次填写账号、密码和间隔，保存后前往“概览”点击“开始保活”；需要自启时勾选复选框。桌面快捷方式首次启动可能需要右键选择“允许启动”。
+程序会安装当前用户的后台服务和桌面入口，打开管理面板。以后从应用菜单里的“SZU 校园网保活”打开即可。关闭网页不会停止后台，停止保活和退出后台的按钮都在面板内。
 
-无图形桌面的主机使用命令行：
+没有桌面的主机可以运行：
 
 ```bash
-python3 campus_linux.py portal-info
-python3 campus_linux.py configure
-python3 campus_linux.py install --enable --start
+sh start.sh configure
+sh start.sh install --enable --start
 ```
 
-后台服务需要 systemd 用户管理器，免登录开机运行需启用 Linger。默认面板地址为 `http://127.0.0.1:8765`；远程访问、日常控制和卸载命令见 [Linux 使用说明](linux/README.md)。
+学校官方说明：**[教学办公区Linux用户脚本认证指南](https://www1.szu.edu.cn/nc/view.asp?id=639)**。安装依赖、自启和远程打开面板的方法见 [Linux 使用说明](linux/README.md)。
 
-## 配置与日志
+## 更新和配置
 
-“校园网认证”来自学校认证接口，“外网连接”来自独立的 HTTP 检查。认证成功但外网检查失败时，可以打开网页确认网络是否正常；程序不会因此注销账号。
+Windows：先从菜单退出程序，解压新包，保留原来的 `data` 文件夹。换了目录或从旧脚本升级时，在新程序里重新勾选开机启动。版本1和版本2放在不同文件夹，各自使用自己的配置。
 
-Windows 运行数据位于程序目录内的 `data/`：
+Linux：运行 `sh start.sh quit`，用新版文件替换程序，再运行 `sh start.sh`。账号保存在 `~/.config/szu-campus-keepalive/`，日志保存在 `~/.local/state/szu-campus-keepalive/`。
 
-- `settings.json`：账号、加密密码、区域与间隔。
-- `run_state.json`：上次的保活开关，不包含账号密码。
-- `keepalive.log` 及轮转文件：运行日志。
+## 从源码运行
 
-Linux 配置位于 `~/.config/szu-campus-keepalive/`，日志和状态位于 `~/.local/state/szu-campus-keepalive/`。完整文件列表见 [Linux 配置与日志](linux/README.md#配置与日志)。
+Windows 需要 Python 3.10+ 和 Tkinter，在项目第一层运行 `python start.pyw`。版本2还需 `python -m pip install -r requirements.txt`。Linux 在第一层运行 `sh start.sh`。源码中的 Windows 配置保存在 `outputs/data/`。
 
-## 更新
-
-- Windows：从菜单退出程序，解压新版，保留或复制原来的 `data/` 文件夹，再启动。如果换了目录或从脚本版切换到 EXE 版，重新勾选开机启动。
-- Linux：退出后台后，用新 Linux 包覆盖原程序目录，再按 [Linux 使用说明](linux/README.md#更新排错与卸载) 重新安装并启动服务。账号和状态保存在用户目录，不在下载包内。
-
-需要修改源码时，Windows 入口为 `outputs/campus_keepalive.py`，需要 Python 3.10+ 和 Tkinter；Linux 入口为 `linux/campus_linux.py`。
+版本1源码在 `main`，版本2源码在 `sub`。
 
 

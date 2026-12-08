@@ -1,8 +1,10 @@
-# Linux 版：桌面图标、后台保活与管理面板
+# 版本1 · Linux
 
 适用于 Linux 桌面和无图形桌面的主机。教学区登录使用学校官方 [portal](https://www1.szu.edu.cn/nc/view.asp?id=639)，同时支持宿舍区 Dr.COM。
 
-下载并解压 [Linux 独立包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/latest/download/szu-campus-keepalive-linux.tar.gz)。包内已包含所需公共模块，无须下载 Windows 版。下文命令均在解压后的程序目录执行；从源码运行时先进入 `linux/`。
+下载 [Linux 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-linux)，解压到一个文件夹。准备好下方依赖后，在第一层运行 `sh start.sh` 就能安装并打开面板。
+
+下文的 `python3 campus_linux.py` 命令可直接用于解压包。从源码运行时，在项目第一层使用 `sh start.sh` 并附上相同参数，例如 `sh start.sh status`。
 
 学校官方说明与下载入口：**[教学办公区Linux用户脚本认证指南（深圳大学信息中心）](https://www1.szu.edu.cn/nc/view.asp?id=639)**。
 

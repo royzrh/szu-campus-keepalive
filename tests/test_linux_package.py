@@ -19,7 +19,7 @@ class LinuxPackageTests(unittest.TestCase):
         cls.addClassCleanup(cls.temp.cleanup)
         cls.directory = Path(cls.temp.name)
         cls.archive = packaging.build_linux_package(cls.directory / 'dist')
-        cls.folder = cls.directory / 'szu-campus-keepalive-linux'
+        cls.folder = cls.directory
         with tarfile.open(cls.archive) as archive:
             cls.contents = {item.name: archive.extractfile(item).read() for item in archive.getmembers()}
         for name, data in cls.contents.items():
@@ -43,15 +43,25 @@ class LinuxPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='campus-release-') as temporary:
             self.run_python(packaging.ROOT / 'tools/build_linux_package.py', '--output', temporary)
             self.assertEqual([path.name for path in Path(temporary).iterdir()],
-                             ['szu-campus-keepalive-linux.tar.gz'])
+                             ['szu-campus-keepalive-v1-linux.tar.gz'])
 
     def test_contains_its_core_and_complete_web_interface(self):
-        prefix = 'szu-campus-keepalive-linux/'
+        prefix = ''
         self.assertEqual({name.removeprefix(prefix) for name in self.contents}, {
             'campus_core.py', 'campus_linux.py', 'auth_linux.py', 'campus_network.py',
             'platform_linux.py', 'desktop_linux.py', 'requirements.txt',
-            'README.md', 'web/index.html', 'web/style.css', 'web/app.js',
+            'README.md', 'start.sh', 'web/index.html', 'web/style.css', 'web/app.js',
         })
+
+    def test_linux_start_file_is_at_root_and_executable(self):
+        with tarfile.open(self.archive) as archive:
+            self.assertIn('start.sh', archive.getnames(), 'Start file must be at the extraction root')
+            self.assertEqual(archive.getmember('start.sh').mode & 0o111, 0o111)
+        if sys.platform != 'win32':
+            result = subprocess.run(['sh', str(self.folder / 'start.sh'), '--help'],
+                                    cwd=self.directory.parent, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('portal-info', result.stdout)
 
     def test_shared_modules_match_current_source(self):
         for name in ('campus_core.py', 'campus_network.py'):

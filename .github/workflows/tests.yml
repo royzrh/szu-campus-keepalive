@@ -2,6 +2,7 @@ name: Tests and platform downloads
 
 on:
   push:
+    branches: [main, sub]
   pull_request:
   workflow_dispatch:
 
@@ -23,35 +24,21 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Install Linux-adapter test dependency
-        run: python -m pip install -r linux/requirements.txt
-      - name: Run isolated offline tests (no campus network or startup changes)
+      - name: Install test dependencies
+        run: python -m pip install -r linux/requirements.txt -r requirements.txt
+      - name: Test Linux service and portal adapter
         run: python -B -m unittest discover -s linux/tests -v
-      - name: Test the extracted Linux download
-        run: python -B -m unittest discover -s tests -p test_linux_package.py -v
-      - name: Test bounded Internet checks and network-change scheduling on loopback only
+      - name: Test Linux download and root entry
+        shell: bash
+        run: |
+          set -e
+          python -B -m unittest discover -s tests -p test_linux_package.py -v
+          python -B -m unittest discover -s tests -p test_start_entry.py -v
+      - name: Test network checks
         run: python -B -m unittest discover -s tests -p test_connectivity.py -v
-      - name: Test independent Windows configuration profiles
+      - name: Test Windows GUI, state, startup and tray
         if: runner.os == 'Windows'
-        run: |
-          python -B -m unittest discover -s tests -p test_windows_profiles.py -v 2>&1 | Tee-Object -Variable testOutput
-          if ($LASTEXITCODE -ne 0) {
-            $failure = ($testOutput | Select-Object -Last 50) -join "`n"
-            $failure = $failure.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
-            Write-Output "::error::$failure"
-            exit 1
-          }
-      - name: Test Windows state, native tray and GUI with isolated workers and startup stores
-        if: runner.os == 'Windows'
-        working-directory: tests
-        run: |
-          python -B -m unittest test_campus_gui test_campus_tray test_campus_keepalive -v 2>&1 | Tee-Object -Variable testOutput
-          if ($LASTEXITCODE -ne 0) {
-            $failure = ($testOutput | Select-Object -Last 50) -join "`n"
-            $failure = $failure.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
-            Write-Output "::error::$failure"
-            exit 1
-          }
+        run: python -B -m unittest discover -s tests -v
 
   windows_app:
     runs-on: windows-latest
@@ -62,31 +49,32 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Create isolated ordinary CPython build environment
+      - name: Prepare ordinary CPython build environment
         run: |
           python -m venv .build-venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.build-venv\Scripts\python.exe -I -m pip install -r tools/windows-build-requirements.txt
-      - name: Build portable Windows executable with its own Python and Tk runtime
+      - name: Build Windows download
         run: .\.build-venv\Scripts\python.exe -I -B tools/build_windows_app.py
-      - name: Run extracted executable without Python or Conda on PATH
-        env:
-          CAMPUS_WINDOWS_APP_ZIP: ${{ github.workspace }}\dist\szu-campus-keepalive-windows-app.zip
-        run: .\.build-venv\Scripts\python.exe -I -B -m unittest discover -s tests -p test_windows_app.py -v
-      - name: Save the verified Windows portable download
-        uses: actions/upload-artifact@v4
+      - name: Test EXE without Python or Conda on PATH
+        shell: pwsh
+        run: |
+          $env:CAMPUS_WINDOWS_APP_ZIP = (Get-ChildItem dist\*-windows.zip).FullName
+          .\.build-venv\Scripts\python.exe -I -B -m unittest discover -s tests -p test_windows_app.py -v
+      - uses: actions/upload-artifact@v4
         with:
           name: windows-portable-app
-          path: dist/szu-campus-keepalive-windows-app.zip
+          path: dist/*-windows.zip
           if-no-files-found: error
 
   publish:
     needs: [offline, windows_app]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/sub') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: platform-downloads
+      group: platform-downloads-${{ github.ref }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v6
@@ -95,29 +83,44 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Build the Linux package
+      - name: Build Linux download
+        if: github.ref == 'refs/heads/main'
         run: python -B tools/build_linux_package.py
-      - name: Fetch the Windows executable verified on Windows
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: windows-portable-app
           path: dist
-      - name: Publish platform downloads
+      - name: Publish separate platform pages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          tag="build-${GITHUB_SHA:0:12}"
-          title="$(git log -1 --format=%s)"
-          notes='Windows 用户下载 szu-campus-keepalive-windows-app.zip，完整解压后双击校园网保活.exe，无需安装 Python。Linux 用户下载 szu-campus-keepalive-linux.tar.gz。旧脚本版用户可复制 data 文件夹到 EXE 所在目录，并重新设置开机启动。'
-          if gh release view "$tag" --json isDraft --jq '.isDraft' > release-draft.txt; then
-            if [ "$(cat release-draft.txt)" = 'false' ]; then
-              echo "Platform downloads already published for this commit."
-              exit 0
+          set -euo pipefail
+          publish() {
+            tag="$1"; title="$2"; asset="$3"; instructions="$4"
+            checksum="$(sha256sum "$asset" | cut -d ' ' -f 1)"
+            notes="${instructions}
+
+          下载下方的 $(basename "$asset")，Source code 是源码。
+
+          源码提交：${GITHUB_SHA}
+
+          SHA256：${checksum}"
+            if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+              gh release upload "$tag" "$asset" --clobber
+              gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/${tag}" -f sha="$GITHUB_SHA" -F force=true
+              gh release edit "$tag" --title "$title" --notes "$notes" --draft=false --latest=false
+            else
+              gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --draft
+              gh release upload "$tag" "$asset"
+              gh release edit "$tag" --draft=false --latest=false
             fi
+          }
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            publish version1-windows '版本1 · Windows' dist/szu-campus-keepalive-v1-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本1.exe”。无需安装 Python，保留旁边的 _internal 文件夹。'
+            publish version1-linux '版本1 · Linux' dist/szu-campus-keepalive-v1-linux.tar.gz '解压到一个文件夹，按 README 安装依赖后，在第一层运行 sh start.sh。'
+            gh release edit version1-windows --latest
           else
-            gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --draft
+            publish version2-windows '版本2 · Windows' dist/szu-campus-keepalive-v2-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本2.exe”。含图片轮换，可调整间隔、暂停或手动换图。无需安装 Python，保留旁边的 _internal 文件夹。'
           fi
-          gh release upload "$tag" dist/szu-campus-keepalive-windows-app.zip dist/szu-campus-keepalive-linux.tar.gz --clobber
-          gh release edit "$tag" --draft=false --latest

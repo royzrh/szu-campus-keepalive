@@ -1,5 +1,11 @@
 # Private runtime settings, credentials and authentication responses.
 /outputs/data/
+/data/
+/_internal/
+/BUILD-INFO.json
+/使用说明.md
+/.build-venv/
+/校园网保活-版本*.exe
 settings.json
 last_response.json
 secret.key

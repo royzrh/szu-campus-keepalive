@@ -33,7 +33,7 @@ import urllib.request
 
 import campus_network as network
 
-APP_TITLE = '深圳大学校园网保活'
+APP_TITLE = '深圳大学校园网保活 · 版本1'
 DORM_BASE = 'http://172.30.255.42'
 TEACHING_BASE = 'https://net.szu.edu.cn'
 PORTAL_NAMES = {'teaching': '教学区 / 深澜', 'dorm': '宿舍区 / Dr.COM'}
@@ -57,7 +57,7 @@ def configure_data_dir(path=None):
     global DATA_DIR, SETTINGS_FILE, APP_TITLE
     DATA_DIR = Path(path).expanduser().resolve() if path is not None else DEFAULT_DATA_DIR
     SETTINGS_FILE = DATA_DIR / 'settings.json'
-    APP_TITLE = '深圳大学校园网保活' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
+    APP_TITLE = '深圳大学校园网保活 · 版本1' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
     return DATA_DIR
 
 

@@ -25,12 +25,14 @@ class WindowsAppBuildTests(unittest.TestCase):
                 capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=240,
             )
             self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-            path = destination / 'szu-campus-keepalive-windows-app.zip'
+            path = next(destination.glob('*.zip'))
             self.assertTrue(path.is_file(), 'The portable app must be a separate Windows download')
             with zipfile.ZipFile(path) as archive:
                 names = archive.namelist()
-                prefix = 'szu-campus-keepalive-windows-app/'
-                binary = archive.read(prefix + '校园网保活.exe')
+                prefix = ''
+                self.assertIn('校园网保活-版本1.exe', names,
+                              'The executable must be at the archive root, not in another folder')
+                binary = archive.read('校园网保活-版本1.exe')
                 pe_offset = struct.unpack_from('<I', binary, 0x3C)[0]
                 self.assertEqual(binary[pe_offset:pe_offset + 4], b'PE\0\0')
                 subsystem = struct.unpack_from('<H', binary, pe_offset + 24 + 68)[0]
@@ -40,7 +42,7 @@ class WindowsAppBuildTests(unittest.TestCase):
                 self.assertTrue(any(name.endswith('/_tkinter.pyd') for name in names))
                 self.assertTrue(any('/_tcl_data/' in name for name in names))
                 self.assertTrue(any('/_tk_data/' in name for name in names))
-                self.assertIn(prefix + 'README.md', names)
+                self.assertIn(prefix + '使用说明.md', names)
                 for name in names:
                     parts = Path(name).parts
                     self.assertNotIn('data', parts)

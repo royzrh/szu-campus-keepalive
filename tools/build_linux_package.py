@@ -10,6 +10,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {
+    'start.sh': 'start.sh',
     'outputs/campus_core.py': 'campus_core.py',
     'outputs/campus_network.py': 'campus_network.py',
     'linux/campus_linux.py': 'campus_linux.py',
@@ -27,15 +28,15 @@ FILES = {
 def build_linux_package(destination, source=ROOT):
     destination, source = Path(destination), Path(source)
     destination.mkdir(parents=True, exist_ok=True)
-    prefix = 'szu-campus-keepalive-linux'
+    prefix = 'szu-campus-keepalive-v1-linux'
     path = destination / (prefix + '.tar.gz')
     with path.open('wb') as stream, gzip.GzipFile(fileobj=stream, mode='wb', mtime=0, filename='') as compressed:
         with tarfile.open(fileobj=compressed, mode='w') as archive:
             for original, target in FILES.items():
                 data = (source / original).read_bytes()
-                info = tarfile.TarInfo(f'{prefix}/{target}')
+                info = tarfile.TarInfo(target)
                 info.size = len(data)
-                info.mode = 0o644
+                info.mode = 0o755 if target.endswith('.sh') else 0o644
                 archive.addfile(info, io.BytesIO(data))
     return path
 

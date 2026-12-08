@@ -69,6 +69,34 @@ class GuiTests(unittest.TestCase):
     def logs(self):
         return self.app.log_text.get('1.0', 'end')
 
+    def test_large_interval_buttons_work_at_minimum_window_size(self):
+        self.app.notebook.select(self.app.settings_tab)
+        width, height = self.root.minsize()
+        self.root.geometry(f'{width}x{height}')
+        self.root.deiconify()
+        self.root.update()
+        controls = self.app.settings_tab.winfo_children()
+        buttons = [button for group in controls for button in group.winfo_children()
+                   if isinstance(button, gui.ttk.Button) and str(button.cget('text')) in ('−', '+')]
+        self.assertEqual(len(buttons), 2, 'The interval needs two full-size minus/plus buttons')
+        minus, plus = sorted(buttons, key=lambda button: button.winfo_rootx())
+        for button in buttons:
+            self.assertGreaterEqual(button.winfo_height(), 32)
+            self.assertGreaterEqual(button.winfo_width(), 40)
+            self.assertLessEqual(button.winfo_rootx() + button.winfo_width(),
+                                 self.root.winfo_rootx() + self.root.winfo_width())
+        self.app.interval.set('15')
+        plus.invoke()
+        self.assertEqual(self.app.interval.get(), '15.5')
+        minus.invoke()
+        self.assertEqual(self.app.interval.get(), '15')
+        self.app.interval.set('0.5')
+        minus.invoke()
+        self.assertEqual(self.app.interval.get(), '0.5')
+        self.app.interval.set('1440')
+        plus.invoke()
+        self.assertEqual(self.app.interval.get(), '1440')
+
     def test_startup_checkbox_reads_real_store_not_saved_preference(self):
         self.assertFalse(self.app.startup_checked.get())
         self.assertEqual(self.app.startup_text.get(), '未开启')

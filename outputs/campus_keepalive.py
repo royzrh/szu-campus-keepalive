@@ -25,6 +25,7 @@ import webbrowser
 
 import campus_core as core
 import campus_tray
+from campus_controls import NumberStepper
 
 MODE_LABELS = {'自动兼容两区': 'auto', '仅教学区': 'teaching', '仅宿舍区': 'dorm'}
 
@@ -94,14 +95,15 @@ class CampusApp:
         # Tk font sizes scale with Windows DPI; fixed pixel dimensions hid the logs.
         scale = max(1.0, root.winfo_fpixels('1i') / 96)
         width = min(round(720 * scale), root.winfo_screenwidth() - 60)
-        height = min(round(650 * scale), root.winfo_screenheight() - 100)
+        height = min(round(690 * scale), root.winfo_screenheight() - 100)
         root.geometry(f'{width}x{height}')
-        root.minsize(min(width, round(660 * scale)), min(height, round(590 * scale)))
+        root.minsize(min(width, round(660 * scale)), min(height, round(630 * scale)))
         root.configure(bg='#f5f7fa')
         style = ttk.Style(root)
         style.theme_use('clam')
         style.configure('.', font=('Microsoft YaHei UI', 10), background='#f5f7fa', foreground='#182b43')
         style.configure('TButton', padding=(12, 8))
+        style.configure('Stepper.TButton', font=('Microsoft YaHei UI', 13, 'bold'), padding=(8, 4))
         style.configure('Accent.TButton', background='#245eda', foreground='white')
         style.map('Accent.TButton', background=[('active', '#174fc6'), ('disabled', '#98a7bf')])
         style.configure('TNotebook', background='#f5f7fa', borderwidth=0)
@@ -132,9 +134,9 @@ class CampusApp:
         outer.pack(fill='both', expand=True)
         header = ttk.Frame(outer)
         header.pack(fill='x', pady=(0, round(12 * scale)))
-        ttk.Label(header, text='校园网保活', font=('Microsoft YaHei UI', 19, 'bold')).pack(side='left')
+        ttk.Label(header, text='校园网保活 · 版本1', font=('Microsoft YaHei UI', 19, 'bold')).pack(anchor='w')
         self.clock = tk.StringVar(value='系统时间：—')
-        ttk.Label(header, textvariable=self.clock, style='Small.TLabel').pack(side='right')
+        ttk.Label(header, textvariable=self.clock, style='Small.TLabel').pack(anchor='w', pady=(4, 0))
 
         # Keep shared controls outside the notebook so actions use the same form
         # values even when the account page is hidden.
@@ -238,8 +240,8 @@ class CampusApp:
         self.password_entry = ttk.Entry(config, textvariable=self.password, show='●')
         self.password_entry.grid(row=1, column=1, sticky='ew', pady=8)
         ttk.Label(config, text='保活间隔 / 分钟', style='Page.TLabel').grid(row=2, column=0, sticky='w', pady=8)
-        ttk.Spinbox(config, from_=.5, to=1440, increment=.5, textvariable=self.interval, width=12).grid(
-            row=2, column=1, sticky='ew', pady=8)
+        self.keepalive_stepper = NumberStepper(config, self.interval, .5, 1440, .5)
+        self.keepalive_stepper.grid(row=2, column=1, sticky='ew', pady=8)
         ttk.Label(config, text='认证区域', style='Page.TLabel').grid(row=3, column=0, sticky='w', pady=8)
         ttk.Combobox(config, textvariable=self.mode, values=list(MODE_LABELS), state='readonly').grid(
             row=3, column=1, sticky='ew', pady=8)

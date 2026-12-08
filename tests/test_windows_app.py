@@ -33,12 +33,11 @@ class WindowsAppTests(unittest.TestCase):
         cls.temporary = tempfile.TemporaryDirectory(prefix='campus-executable-')
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.base = Path(cls.temporary.name)
+        cls.folder = cls.base / '校园网 & (便携测试) with spaces'
         with zipfile.ZipFile(os.environ['CAMPUS_WINDOWS_APP_ZIP']) as archive:
             cls.members = archive.namelist()
-            archive.extractall(cls.base)
-        cls.folder = cls.base / '校园网 & (便携测试) with spaces'
-        (cls.base / 'szu-campus-keepalive-windows-app').rename(cls.folder)
-        cls.exe = cls.folder / '校园网保活.exe'
+            archive.extractall(cls.folder)
+        cls.exe = cls.folder / '校园网保活-版本1.exe'
         cls.user = ctypes.WinDLL('user32', use_last_error=True)
         cls.user.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM]
         cls.user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -90,7 +89,7 @@ class WindowsAppTests(unittest.TestCase):
     def launch(self, *arguments, command=None):
         process = subprocess.Popen(
             command or [str(self.exe), '--data-dir', str(self.profile), *arguments],
-            cwd=self.folder, env=self.env, stdin=subprocess.DEVNULL,
+            cwd=self.base, env=self.env, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         self.processes.append(process)
@@ -154,7 +153,7 @@ class WindowsAppTests(unittest.TestCase):
             with self.subTest(member=name):
                 self.assertFalse({'data', '.git', 'settings.json', 'run_state.json'} & set(Path(name).parts))
                 self.assertFalse(name.endswith(('.log', '.py')))
-        self.assertTrue((self.folder / 'README.md').is_file())
+        self.assertTrue((self.folder / '使用说明.md').is_file())
         metadata = json.loads((self.folder / 'BUILD-INFO.json').read_text(encoding='utf-8'))
         self.assertEqual(metadata['python_implementation'], 'CPython')
         self.assertTrue(list((self.folder / '_internal').glob('python3*.dll')))
