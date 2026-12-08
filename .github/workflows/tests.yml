@@ -36,6 +36,9 @@ jobs:
           python -B -m unittest discover -s tests -p test_start_entry.py -v
       - name: Test network checks
         run: python -B -m unittest discover -s tests -p test_connectivity.py -v
+      - name: Test interrupted download publishing
+        if: runner.os == 'Linux'
+        run: python -B -m unittest discover -s tests -p test_release_publish.py -v
       - name: Test Windows GUI, state, startup and tray
         if: runner.os == 'Windows'
         run: python -B -m unittest discover -s tests -v
@@ -95,32 +98,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
-        run: |
-          set -euo pipefail
-          publish() {
-            tag="$1"; title="$2"; asset="$3"; instructions="$4"
-            checksum="$(sha256sum "$asset" | cut -d ' ' -f 1)"
-            notes="${instructions}
-
-          下载下方的 $(basename "$asset")，Source code 是源码。
-
-          源码提交：${GITHUB_SHA}
-
-          SHA256：${checksum}"
-            if gh release view "$tag" --json tagName >/dev/null 2>&1; then
-              gh release upload "$tag" "$asset" --clobber
-              gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/${tag}" -f sha="$GITHUB_SHA" -F force=true
-              gh release edit "$tag" --title "$title" --notes "$notes" --draft=false --latest=false
-            else
-              gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --draft
-              gh release upload "$tag" "$asset"
-              gh release edit "$tag" --draft=false --latest=false
-            fi
-          }
-          if [ "$GITHUB_REF_NAME" = main ]; then
-            publish version1-windows '版本1 · Windows' dist/szu-campus-keepalive-v1-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本1.exe”。无需安装 Python，保留旁边的 _internal 文件夹。'
-            publish version1-linux '版本1 · Linux' dist/szu-campus-keepalive-v1-linux.tar.gz '解压到一个文件夹，按 README 安装依赖后，在第一层运行 sh start.sh。'
-            gh release edit version1-windows --latest
-          else
-            publish version2-windows '版本2 · Windows' dist/szu-campus-keepalive-v2-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本2.exe”。含图片轮换，可调整间隔、暂停或手动换图。无需安装 Python，保留旁边的 _internal 文件夹。'
-          fi
+        run: bash tools/publish_downloads.sh

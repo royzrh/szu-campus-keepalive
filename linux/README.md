@@ -29,14 +29,25 @@ Ubuntu / Debian 安装依赖：
 sudo apt install python3 python3-cryptography python3-pexpect xdg-utils
 ```
 
-也可以使用虚拟环境：
+也可以使用虚拟环境。使用下载的 Linux 包时，在解压目录执行：
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+sh start.sh
 ```
 
-使用虚拟环境时，后续命令中的 `python3` 替换为 `.venv/bin/python`。安装器会记录所用解释器的路径。
+从源码运行时，在项目第一层执行：
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r linux/requirements.txt
+sh start.sh
+```
+
+每次新开终端，先在程序目录执行 `. .venv/bin/activate`，再运行下文的命令。也可以用 `CAMPUS_PYTHON="$PWD/.venv/bin/python" sh start.sh` 指定解释器。安装器会记住所用环境，以后从应用菜单启动无需再次激活。
 
 ## 安装学校官方 portal
 
