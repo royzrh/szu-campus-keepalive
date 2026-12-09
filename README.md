@@ -17,22 +17,23 @@
 
 ## 下载
 
-从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载对应平台的文件：
+从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载对应平台的安装包：
 
-| 平台 | 文件 | 启动方式 |
+| 平台 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| Windows | `szu-campus-keepalive-<版本号>-windows.zip` | 解压后双击 `校园网保活.exe` |
-| Windows 图片轮换版 | `szu-campus-keepalive-<版本号>-windows-gallery.zip` | 同上，界面带背景图片轮换 |
-| macOS | `szu-campus-keepalive-<版本号>-macos.zip` | 解压后把 `SZU 校园网保活.app` 拖进“应用程序” |
-| Linux | `szu-campus-keepalive-<版本号>-linux.tar.gz` | 解压后运行 `sh start.sh` |
+| Windows | 标准版 `szu-campus-keepalive-<版本号>-windows-setup.exe`<br>图片轮换版 `szu-campus-keepalive-<版本号>-windows-gallery-setup.exe` | 运行安装程序，从开始菜单打开 |
+| macOS | `szu-campus-keepalive-<版本号>-macos.dmg` | 打开后把软件拖进“应用程序” |
+| Linux | `szu-campus-keepalive-<版本号>-linux.deb` | 双击安装，或 `sudo apt install ./<文件名>` |
+
+图片轮换版在标准版功能基础上加入背景图片轮换。
 
 ## 系统要求
 
 | 平台 | 要求 |
 | --- | --- |
-| Windows | 自带运行环境，无需安装 Python |
+| Windows | 64 位系统，自带运行环境，无需安装 Python 和管理员权限 |
 | macOS | macOS 13 及以上（Apple 芯片或 Intel），Python 3.10+ |
-| Linux | Python 3.10+、systemd 用户服务；依赖见 [Linux 使用说明](docs/linux.md) |
+| Linux | Debian / Ubuntu 系（.deb），Python 3.10+、systemd 用户服务；其他发行版见 [Linux 使用说明](docs/linux.md) |
 
 ## 快速开始
 
@@ -60,11 +61,11 @@ xattr -dr com.apple.quarantine "/Applications/SZU 校园网保活.app"
 
 | 平台 | 位置 |
 | --- | --- |
-| Windows | 程序目录下的 `data/` |
+| Windows | 安装目录下的 `data/`（默认 `%LOCALAPPDATA%\Programs\SZU 校园网保活\data`） |
 | macOS | `~/Library/Application Support/szu-campus-keepalive/`，日志在 `~/Library/Logs/szu-campus-keepalive/`，密码在钥匙串 |
 | Linux | `~/.config/szu-campus-keepalive/`，日志在 `~/.local/state/szu-campus-keepalive/` |
 
-升级时先退出程序（macOS 选“停止后台并退出”，Linux 运行 `sh start.sh quit`），再用新版本替换程序文件，配置会保留。
+升级时先退出程序（macOS 选“停止后台并退出”，Linux 运行 `szu-campus-keepalive quit`），再安装新版本，配置会保留。
 
 ## 项目结构
 
@@ -75,10 +76,10 @@ xattr -dr com.apple.quarantine "/Applications/SZU 校园网保活.app"
 ├── macos/
 │   ├── app/                原生界面（SwiftUI 主窗口 + 菜单栏）
 │   ├── campus_macos.py     后台程序（launchd 用户服务）
-│   └── build_app.sh        构建 .app 和安装包
+│   └── build_app.sh        构建 .app 和 .dmg
 ├── linux/                  Linux 后台程序（systemd）和本机网页面板
 ├── docs/                   各平台使用说明
-├── tools/                  Windows、Linux 打包和发布脚本
+├── tools/                  Windows 安装程序、Linux .deb 打包和发布脚本
 ├── tests/                  测试
 ├── start.pyw               Windows 源码入口
 ├── start.sh                macOS / Linux 源码入口
@@ -109,11 +110,11 @@ python -m unittest discover -s macos/tests -v    # macOS
 
 | 平台 | 命令 | 输出 |
 | --- | --- | --- |
-| Windows | `python tools/build_windows_app.py` | `dist/szu-campus-keepalive-<版本号>-windows.zip` |
-| macOS | `sh macos/build_app.sh` | `dist/szu-campus-keepalive-<版本号>-macos.zip` |
-| Linux | `python tools/build_linux_package.py` | `dist/szu-campus-keepalive-<版本号>-linux.tar.gz` |
+| Windows | `python tools/build_windows_app.py`，再用 Inno Setup 编译 `tools/windows_installer.iss` | `dist/szu-campus-keepalive-<版本号>-windows-setup.exe` |
+| macOS | `sh macos/build_app.sh` | `dist/szu-campus-keepalive-<版本号>-macos.dmg` |
+| Linux | `sh tools/build_linux_deb.sh`（需 `dpkg-deb`） | `dist/szu-campus-keepalive-<版本号>-linux.deb` |
 
-Windows 构建需在干净的 CPython 虚拟环境中先安装 `tools/windows-build-requirements.txt`。
+Windows 构建需在干净的 CPython 虚拟环境中先安装 `tools/windows-build-requirements.txt`，完整步骤见 `.github/workflows/tests.yml`。
 
 ## 版本与发布
 
@@ -123,9 +124,9 @@ Windows 构建需在干净的 CPython 虚拟环境中先安装 `tools/windows-bu
 
 1. 修改 `__version__`，并在 [CHANGELOG.md](CHANGELOG.md) 中记录变更。
 2. 推送到 `main` 分支。
-3. GitHub Actions 运行全部测试，通过后构建三个平台的安装包，发布到 `v<版本号>` 的 Release。
+3. GitHub Actions 运行全部测试，构建并试装三个平台的安装包，通过后发布到 `v<版本号>` 的 Release。
 
-图片轮换版的源码在 `sub` 分支。
+图片轮换版的源码在 `sub` 分支，安装程序由原项目的构建重新打包。
 
 ## 致谢
 

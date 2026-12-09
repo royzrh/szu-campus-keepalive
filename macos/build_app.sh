@@ -51,6 +51,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$app" >/dev/null
-ditto -c -k --keepParent "$app" "$dist/szu-campus-keepalive-$version-macos.zip"
+echo "制作安装镜像…"
+dmg="$dist/szu-campus-keepalive-$version-macos.dmg"
+mkdir "$work/dmg"
+cp -R "$app" "$work/dmg/"
+ln -s /Applications "$work/dmg/应用程序"
+rm -f "$dmg"
+hdiutil create -quiet -volname "SZU 校园网保活 $version" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$dmg"
 echo "完成：$app"
-echo "安装包：$dist/szu-campus-keepalive-$version-macos.zip"
+echo "安装包：$dmg"

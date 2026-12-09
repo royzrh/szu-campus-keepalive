@@ -2,9 +2,17 @@
 
 适用于 Linux 桌面和无图形桌面的主机。教学区登录使用学校官方 [portal](https://www1.szu.edu.cn/nc/view.asp?id=639)，同时支持宿舍区 Dr.COM。
 
-从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载 Linux 包，解压到一个文件夹。准备好下方依赖后，在第一层运行 `sh start.sh` 就能安装并打开面板。
+## 安装（Debian / Ubuntu）
 
-下文的 `python3 campus_linux.py` 命令可直接用于解压包。从源码运行时，在项目第一层使用 `sh start.sh` 并附上相同参数，例如 `sh start.sh status`。
+从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载 `szu-campus-keepalive-<版本号>-linux.deb`，双击用软件中心安装，或执行：
+
+```bash
+sudo apt install ./szu-campus-keepalive-<版本号>-linux.deb
+```
+
+依赖会自动安装。之后在应用菜单打开“SZU 校园网保活”，首次打开会安装当前用户的后台服务并打开管理面板。教学区还需按下文安装学校官方 portal。
+
+安装后，下文的 `python3 campus_linux.py <命令>` 都可以写成 `szu-campus-keepalive <命令>`，例如 `szu-campus-keepalive status`。其他发行版或从源码运行时，在项目第一层使用 `sh start.sh` 并附上相同参数。
 
 学校官方说明与下载入口：**[教学办公区Linux用户脚本认证指南（深圳大学信息中心）](https://www1.szu.edu.cn/nc/view.asp?id=639)**。
 
@@ -23,22 +31,13 @@ Python 3.10+、`cryptography>=41`、`pexpect>=4.9,<5`。当前适配的官方 `p
 
 后台与自启需要 systemd 用户管理器、`systemctl`、`systemd-analyze` 和 `loginctl`。桌面入口还需默认浏览器，以及 `xdg-open`（`xdg-utils`）或 `gio`。其他进程管理环境可使用 `run` 命令。
 
-Ubuntu / Debian 安装依赖：
+使用 .deb 安装时依赖会自动安装。从源码运行时，Ubuntu / Debian 安装依赖：
 
 ```bash
 sudo apt install python3 python3-cryptography python3-pexpect xdg-utils
 ```
 
-也可以使用虚拟环境。使用下载的 Linux 包时，在解压目录执行：
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-sh start.sh
-```
-
-从源码运行时，在项目第一层执行：
+也可以使用虚拟环境，在项目第一层执行：
 
 ```bash
 python3 -m venv .venv

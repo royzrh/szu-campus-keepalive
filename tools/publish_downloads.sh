@@ -68,15 +68,16 @@ version="${CAMPUS_VERSION:-$(sed -n "s/^__version__ = '\(.*\)'/\1/p" common/camp
 [ -n "$version" ] || { echo 'Version number not found.' >&2; exit 1; }
 tag="v${version}"
 shopt -s nullglob
-assets=(dist/szu-campus-keepalive-"${version}"-*)
+# Only installers are published: Windows setup, macOS disk image, Debian package.
+assets=(dist/szu-campus-keepalive-"${version}"-*-setup.exe dist/szu-campus-keepalive-"${version}"-*.dmg dist/szu-campus-keepalive-"${version}"-*.deb)
 [ "${#assets[@]}" -gt 0 ] || { echo "No packages for ${version} in dist." >&2; exit 1; }
 
 platform_name() {
     case "$1" in
-        *-windows-gallery.zip) echo 'Windows（图片轮换版）' ;;
-        *-windows.zip) echo 'Windows' ;;
-        *-macos.zip) echo 'macOS 13+' ;;
-        *-linux.tar.gz) echo 'Linux' ;;
+        *-windows-gallery-setup.exe) echo 'Windows 图片轮换版' ;;
+        *-windows-setup.exe) echo 'Windows' ;;
+        *-macos.dmg) echo 'macOS 13+' ;;
+        *-linux.deb) echo 'Linux（Debian / Ubuntu）' ;;
         *) echo '其他' ;;
     esac
 }

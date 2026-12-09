@@ -8,7 +8,13 @@
 - Python 3.10 或更新版本（python.org、Homebrew 或 `xcode-select --install` 自带的均可）
 - 从源码构建还需要 Command Line Tools：`xcode-select --install`
 
-## 构建和启动
+## 安装
+
+从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载 `szu-campus-keepalive-<版本号>-macos.dmg`，打开后把“SZU 校园网保活”拖到旁边的“应用程序”文件夹。
+
+软件没有 Apple 开发者签名，第一次打开时在“应用程序”里右键点软件，选“打开”。
+
+## 从源码构建
 
 在项目第一层运行：
 
@@ -16,7 +22,7 @@
 sh start.sh
 ```
 
-会生成并打开 `dist/SZU 校园网保活.app`，同时生成安装包 `dist/szu-campus-keepalive-<版本号>-macos.zip`。可以把 .app 拖进“应用程序”文件夹，以后从启动台打开。移动位置后重新打开一次即可，后台服务会自动更新路径。
+会生成并打开 `dist/SZU 校园网保活.app`，同时生成安装镜像 `dist/szu-campus-keepalive-<版本号>-macos.dmg`。可以把 .app 拖进“应用程序”文件夹，以后从启动台打开。移动位置后重新打开一次即可，后台服务会自动更新路径。
 
 只构建不打开：
 
@@ -65,11 +71,3 @@ sh start.sh uninstall
 ```
 
 然后删除软件本身。如需清除账号，删除上面的配置目录，并在“钥匙串访问”中删除 `szu-campus-keepalive` 条目。
-
-## 下载包首次打开
-
-从网上下载的 .app 没有 Apple 开发者签名，首次打开时右键点软件选“打开”，或运行：
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/SZU 校园网保活.app"
-```

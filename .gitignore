@@ -60,3 +60,6 @@ desktop.ini
 
 # Local agent instructions.
 AGENTS.md
+
+# Downloaded at build time for the Windows installer.
+/tools/ChineseSimplified.isl

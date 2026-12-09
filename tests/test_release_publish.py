@@ -12,7 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SHA = 'a' * 40
 VERSION = '9.8.7'
-PACKAGE = f'szu-campus-keepalive-{VERSION}-windows.zip'
+PACKAGE = f'szu-campus-keepalive-{VERSION}-windows-setup.exe'
 
 
 def fake_gh():
