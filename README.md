@@ -11,6 +11,7 @@
 | 版本1 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-windows) | 双击第一层的 `校园网保活-版本1.exe` |
 | 版本1 · Linux | [下载 Linux 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-linux) | 在解压目录运行 `sh start.sh` |
 | 版本2 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version2-windows) | 双击第一层的 `校园网保活-版本2.exe` |
+| 版本1 macOS | 从源码构建，见 [macOS 使用说明](macos/README.md) | 在项目第一层运行 `sh start.sh`，打开生成的 `SZU 校园网保活.app` |
 
 版本1使用浅色界面。版本2在相同保活功能上加入图片轮换，默认每15秒换一张，切换时渐隐渐明，也可以暂停或手动换图。
 
@@ -52,6 +53,10 @@ sh start.sh install --enable --start
 ```
 
 学校官方说明：**[教学办公区Linux用户脚本认证指南](https://www1.szu.edu.cn/nc/view.asp?id=639)**。安装依赖、自启和远程打开面板的方法见 [Linux 使用说明](linux/README.md)。
+
+## macOS 启动
+
+在项目第一层运行 `sh start.sh`，会构建并打开原生软件 `dist/SZU 校园网保活.app`，可拖进“应用程序”。关闭窗口后留在菜单栏，保活由 launchd 后台继续运行。需要 macOS 13+、Python 3.10+ 和 Command Line Tools，详见 [macOS 使用说明](macos/README.md)。
 
 ## 更新和配置
 
