@@ -37,7 +37,7 @@ class WindowsAppTests(unittest.TestCase):
         with zipfile.ZipFile(os.environ['CAMPUS_WINDOWS_APP_ZIP']) as archive:
             cls.members = archive.namelist()
             archive.extractall(cls.folder)
-        cls.exe = cls.folder / '校园网保活-版本1.exe'
+        cls.exe = cls.folder / '校园网保活.exe'
         cls.user = ctypes.WinDLL('user32', use_last_error=True)
         cls.user.EnumWindows.argtypes = [ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM), wintypes.LPARAM]
         cls.user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -219,7 +219,7 @@ class WindowsAppTests(unittest.TestCase):
         thread.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        sys.path.insert(0, str(ROOT / 'outputs'))
+        sys.path.insert(0, str(ROOT / 'common'))
         import campus_network as network
         endpoint = network.ProbeEndpoint(f'http://127.0.0.1:{server.server_port}/generate_204', 204, b'')
         with patch.object(sys, 'frozen', True, create=True), patch.object(sys, 'executable', str(self.exe)), \
@@ -234,7 +234,7 @@ class WindowsAppTests(unittest.TestCase):
     def test_frozen_autostart_command_roundtrips_in_isolated_registry_and_launches(self):
         # The persisted command must remain executable after moving to a Unicode path.
         import winreg
-        sys.path.insert(0, str(ROOT / 'outputs'))
+        sys.path.insert(0, str(ROOT / 'common'))
         import campus_core as core
         original = core.DATA_DIR
         self.addCleanup(core.configure_data_dir, original)

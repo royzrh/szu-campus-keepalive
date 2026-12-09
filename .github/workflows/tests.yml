@@ -84,18 +84,16 @@ jobs:
       - name: Test root entry
         run: python -B -m unittest discover -s tests -p test_start_entry.py -v
       - name: Build macOS app
-        run: |
-          sh macos/build_app.sh
-          ditto -c -k --keepParent "dist/SZU 校园网保活.app" dist/szu-campus-keepalive-v1-macos.zip
+        run: sh macos/build_app.sh
       - uses: actions/upload-artifact@v4
         with:
           name: macos-app
-          path: dist/szu-campus-keepalive-v1-macos.zip
+          path: dist/*-macos.zip
           if-no-files-found: error
 
   publish:
     needs: [offline, windows_app, macos_app]
-    if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/sub') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,14 +108,12 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build Linux download
-        if: github.ref == 'refs/heads/main'
         run: python -B tools/build_linux_package.py
       - uses: actions/download-artifact@v4
         with:
           name: windows-portable-app
           path: dist
       - uses: actions/download-artifact@v4
-        if: github.ref == 'refs/heads/main'
         with:
           name: macos-app
           path: dist

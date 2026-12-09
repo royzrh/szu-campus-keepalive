@@ -1,8 +1,8 @@
-# 版本1 · Linux
+# Linux 使用说明
 
 适用于 Linux 桌面和无图形桌面的主机。教学区登录使用学校官方 [portal](https://www1.szu.edu.cn/nc/view.asp?id=639)，同时支持宿舍区 Dr.COM。
 
-下载 [Linux 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-linux)，解压到一个文件夹。准备好下方依赖后，在第一层运行 `sh start.sh` 就能安装并打开面板。
+从 [Releases](https://github.com/royzrh/szu-campus-keepalive/releases/latest) 下载 Linux 包，解压到一个文件夹。准备好下方依赖后，在第一层运行 `sh start.sh` 就能安装并打开面板。
 
 下文的 `python3 campus_linux.py` 命令可直接用于解压包。从源码运行时，在项目第一层使用 `sh start.sh` 并附上相同参数，例如 `sh start.sh status`。
 

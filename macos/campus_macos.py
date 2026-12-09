@@ -30,7 +30,7 @@ import urllib.request
 
 if not (Path(__file__).resolve().parent / 'campus_core.py').is_file():
     # Source checkout; a standalone macOS package keeps the shared core here.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 import campus_core as core
 import desktop_macos
 from platform_macos import (AutoStart, InstanceLock, MacSettingsStore, Paths, LABEL,

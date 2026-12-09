@@ -30,9 +30,9 @@ class WindowsAppBuildTests(unittest.TestCase):
             with zipfile.ZipFile(path) as archive:
                 names = archive.namelist()
                 prefix = ''
-                self.assertIn('校园网保活-版本1.exe', names,
+                self.assertIn('校园网保活.exe', names,
                               'The executable must be at the archive root, not in another folder')
-                binary = archive.read('校园网保活-版本1.exe')
+                binary = archive.read('校园网保活.exe')
                 pe_offset = struct.unpack_from('<I', binary, 0x3C)[0]
                 self.assertEqual(binary[pe_offset:pe_offset + 4], b'PE\0\0')
                 subsystem = struct.unpack_from('<H', binary, pe_offset + 24 + 68)[0]

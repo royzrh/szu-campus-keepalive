@@ -7,7 +7,7 @@ import unittest
 import uuid
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / name) for name in ('windows', 'common')]
 import campus_tray as tray
 
 

@@ -43,7 +43,7 @@ class LinuxPackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='campus-release-') as temporary:
             self.run_python(packaging.ROOT / 'tools/build_linux_package.py', '--output', temporary)
             self.assertEqual([path.name for path in Path(temporary).iterdir()],
-                             ['szu-campus-keepalive-v1-linux.tar.gz'])
+                             [f'szu-campus-keepalive-{packaging.VERSION}-linux.tar.gz'])
 
     def test_contains_its_core_and_complete_web_interface(self):
         prefix = ''
@@ -67,7 +67,7 @@ class LinuxPackageTests(unittest.TestCase):
         for name in ('campus_core.py', 'campus_network.py'):
             with self.subTest(module=name):
                 self.assertEqual((self.folder / name).read_bytes(),
-                                 (packaging.ROOT / 'outputs' / name).read_bytes())
+                                 (packaging.ROOT / 'common' / name).read_bytes())
 
     def test_all_bundled_python_sources_compile(self):
         for name, data in self.contents.items():
@@ -76,7 +76,7 @@ class LinuxPackageTests(unittest.TestCase):
                     compile(data, name, 'exec')
 
     def test_imports_use_bundled_modules_not_a_neighbouring_checkout(self):
-        neighbour = self.directory / 'outputs'
+        neighbour = self.directory / 'common'
         neighbour.mkdir(exist_ok=True)
         for name in ('campus_core.py', 'campus_network.py'):
             (neighbour / name).write_text('raise RuntimeError("wrong shared module")\n', encoding='utf-8')
@@ -105,8 +105,8 @@ class LinuxPackageTests(unittest.TestCase):
                 target = source / filename
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(packaging.ROOT / filename, target)
-            for filename in ('outputs/data/settings.json', 'outputs/data/run_state.json',
-                             'outputs/data/keepalive.log', 'outputs/__pycache__/extra.pyc',
+            for filename in ('windows/data/settings.json', 'windows/data/run_state.json',
+                             'windows/data/keepalive.log', 'common/__pycache__/extra.pyc',
                              'linux/secret.key', 'linux/portal', 'linux/portal.rar',
                              'linux/.venv/fake', 'tests/private.txt', '.git/config', 'AGENTS.md'):
                 target = source / filename

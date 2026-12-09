@@ -5,20 +5,22 @@ import argparse
 import gzip
 import io
 from pathlib import Path
+import re
 import tarfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = re.search(r"^__version__ = '([^']+)'", (ROOT / 'common/campus_core.py').read_text(encoding='utf-8'), re.M)[1]
 FILES = {
     'start.sh': 'start.sh',
-    'outputs/campus_core.py': 'campus_core.py',
-    'outputs/campus_network.py': 'campus_network.py',
+    'common/campus_core.py': 'campus_core.py',
+    'common/campus_network.py': 'campus_network.py',
     'linux/campus_linux.py': 'campus_linux.py',
     'linux/auth_linux.py': 'auth_linux.py',
     'linux/platform_linux.py': 'platform_linux.py',
     'linux/desktop_linux.py': 'desktop_linux.py',
     'linux/requirements.txt': 'requirements.txt',
-    'linux/README.md': 'README.md',
+    'docs/linux.md': 'README.md',
     'linux/web/index.html': 'web/index.html',
     'linux/web/style.css': 'web/style.css',
     'linux/web/app.js': 'web/app.js',
@@ -28,7 +30,7 @@ FILES = {
 def build_linux_package(destination, source=ROOT):
     destination, source = Path(destination), Path(source)
     destination.mkdir(parents=True, exist_ok=True)
-    prefix = 'szu-campus-keepalive-v1-linux'
+    prefix = f'szu-campus-keepalive-{VERSION}-linux'
     path = destination / (prefix + '.tar.gz')
     with path.open('wb') as stream, gzip.GzipFile(fileobj=stream, mode='wb', mtime=0, filename='') as compressed:
         with tarfile.open(fileobj=compressed, mode='w') as archive:

@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -19,9 +20,11 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = 1
-APP_NAME = f'校园网保活-版本{VERSION}'
-PACKAGE_NAME = f'szu-campus-keepalive-v{VERSION}-windows'
+VERSION = re.search(r"^__version__ = '([^']+)'", (ROOT / 'common/campus_core.py').read_text(encoding='utf-8'), re.M)[1]
+APP_NAME = '校园网保活'
+PACKAGE_NAME = f'szu-campus-keepalive-{VERSION}-windows'
+SOURCES = {'campus_keepalive.py': 'windows', 'campus_tray.py': 'windows', 'campus_controls.py': 'windows',
+           'campus_core.py': 'common', 'campus_network.py': 'common'}
 
 
 def build_windows_app(destination, source=ROOT):
@@ -43,20 +46,9 @@ def build_windows_app(destination, source=ROOT):
         stage = Path(temporary)
         inputs = stage / 'inputs'
         inputs.mkdir()
-        filenames = ['campus_keepalive.py', 'campus_core.py', 'campus_tray.py', 'campus_network.py',
-                     'campus_controls.py']
-        if VERSION == 2:
-            filenames.extend(('campus_background.py', 'campus_theme.py'))
-        for filename in filenames:
-            (inputs / filename).write_bytes((source / 'outputs' / filename).read_bytes())
+        for filename, folder in SOURCES.items():
+            (inputs / filename).write_bytes((source / folder / filename).read_bytes())
         extra = []
-        if VERSION == 2:
-            assets = inputs / 'assets' / 'backgrounds'
-            assets.mkdir(parents=True)
-            for path in sorted((source / 'outputs' / 'assets' / 'backgrounds').iterdir()):
-                if path.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp'):
-                    shutil.copy2(path, assets / path.name)
-            extra = ['--add-data', str(assets) + ';assets/backgrounds']
         command = [
             sys.executable, '-I', '-B', '-m', 'PyInstaller',
             '--noconfirm', '--clean', '--onedir', '--windowed', '--noupx',
@@ -67,7 +59,7 @@ def build_windows_app(destination, source=ROOT):
         ]
         subprocess.run(command, cwd=stage, env=env, check=True)
         folder = stage / 'dist' / APP_NAME
-        (folder / '使用说明.md').write_bytes((source / 'outputs' / '使用说明.md').read_bytes())
+        (folder / '使用说明.md').write_bytes((source / 'docs' / 'windows.md').read_bytes())
         import PyInstaller
         (folder / 'BUILD-INFO.json').write_text(json.dumps({
             'python_version': platform.python_version(),

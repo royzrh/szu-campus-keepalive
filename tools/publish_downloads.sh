@@ -10,14 +10,13 @@ fi
 work="$(mktemp -d -t campus-publish.XXXXXXXX)"
 trap 'rm -r -- "$work"' EXIT
 
+# Upload one package to the release of this version; notes.md is prepared below.
 publish() {
-    local tag="$1" title="$2" asset="$3" instructions="$4"
+    local tag="$1" title="$2" asset="$3"
     local name checksum staged release_id staged_id old_id verified_sha final_id
     name="$(basename "$asset")"
     checksum="$(sha256sum "$asset" | cut -d ' ' -f 1)"
     staged="${name}.pending-${GITHUB_SHA}"
-    printf '%s\n\n下载下方的 %s，Source code 是源码。\n\n源码提交：%s\n\nSHA256：%s\n' \
-        "$instructions" "$name" "$GITHUB_SHA" "$checksum" > "$work/notes.md"
 
     if ! release_id="$(gh release view "$tag" --json databaseId --jq .databaseId)"; then
         gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes-file "$work/notes.md" --draft
@@ -59,14 +58,40 @@ publish() {
     done < <(gh api "repos/${GH_REPO}/releases/${release_id}/assets" --jq '.[] | [.id, .name] | @tsv')
 }
 
-if [ "$GITHUB_REF_NAME" = main ]; then
-    publish version1-windows '版本1 Windows' dist/szu-campus-keepalive-v1-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本1.exe”。无需安装 Python，保留旁边的 _internal 文件夹。'
-    publish version1-linux '版本1 Linux' dist/szu-campus-keepalive-v1-linux.tar.gz '解压到一个文件夹，按 README 安装依赖后，在第一层运行 sh start.sh。'
-    publish version1-macos '版本1 macOS' dist/szu-campus-keepalive-v1-macos.zip '解压后把“SZU 校园网保活.app”拖进“应用程序”，首次打开时右键选“打开”。需要 macOS 13+ 和 Python 3.10+。'
-    gh release edit version1-windows --latest
-elif [ "$GITHUB_REF_NAME" = sub ]; then
-    publish version2-windows '版本2 Windows' dist/szu-campus-keepalive-v2-windows.zip '解压到一个文件夹，双击第一层的“校园网保活-版本2.exe”。含图片轮换，可调整间隔、暂停或手动换图。无需安装 Python，保留旁边的 _internal 文件夹。'
-else
-    echo 'Only main and sub have download pages.' >&2
+if [ "$GITHUB_REF_NAME" != main ]; then
+    echo 'Only main publishes downloads.' >&2
     exit 1
 fi
+
+# The single source of the version number is common/campus_core.py.
+version="${CAMPUS_VERSION:-$(sed -n "s/^__version__ = '\(.*\)'/\1/p" common/campus_core.py)}"
+[ -n "$version" ] || { echo 'Version number not found.' >&2; exit 1; }
+tag="v${version}"
+shopt -s nullglob
+assets=(dist/szu-campus-keepalive-"${version}"-*)
+[ "${#assets[@]}" -gt 0 ] || { echo "No packages for ${version} in dist." >&2; exit 1; }
+
+platform_name() {
+    case "$1" in
+        *-windows-gallery.zip) echo 'Windows（图片轮换版）' ;;
+        *-windows.zip) echo 'Windows' ;;
+        *-macos.zip) echo 'macOS 13+' ;;
+        *-linux.tar.gz) echo 'Linux' ;;
+        *) echo '其他' ;;
+    esac
+}
+{
+    printf '深圳大学校园网保活 %s\n\n' "$tag"
+    printf '| 平台 | 文件 | SHA256 |\n| --- | --- | --- |\n'
+    for asset in "${assets[@]}"; do
+        printf '| %s | %s | `%s` |\n' "$(platform_name "$asset")" "$(basename "$asset")" \
+            "$(sha256sum "$asset" | cut -d ' ' -f 1)"
+    done
+    printf '\n安装和使用方法见 [README](https://github.com/%s#readme)，更新内容见 [CHANGELOG](https://github.com/%s/blob/main/CHANGELOG.md)。\n\n源码提交：%s\n' \
+        "$GH_REPO" "$GH_REPO" "$GITHUB_SHA"
+} > "$work/notes.md"
+
+for asset in "${assets[@]}"; do
+    publish "$tag" "$tag" "$asset"
+done
+gh release edit "$tag" --latest

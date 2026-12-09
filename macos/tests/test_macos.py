@@ -10,7 +10,7 @@ import unittest
 MACOS = Path(__file__).resolve().parents[1]
 ROOT = MACOS.parent
 sys.path.insert(0, str(MACOS))
-sys.path.insert(0, str(ROOT / 'outputs'))
+sys.path.insert(0, str(ROOT / 'common'))
 
 import campus_core as core  # noqa: E402
 import platform_macos as pm  # noqa: E402

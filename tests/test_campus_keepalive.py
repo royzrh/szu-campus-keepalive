@@ -9,7 +9,7 @@ from unittest.mock import Mock, MagicMock, patch
 import types
 import urllib.request
 import uuid
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / name) for name in ('windows', 'common')]
 import campus_core as core
 
 class ParsingTests(unittest.TestCase):

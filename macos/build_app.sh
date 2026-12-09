@@ -6,6 +6,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname "$here")
 dist="$root/dist"
 app="$dist/SZU 校园网保活.app"
+version=$(sed -n "s/^__version__ = '\\(.*\\)'/\\1/p" "$root/common/campus_core.py")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -25,10 +26,10 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/backend"
 cp "$work/app" "$app/Contents/MacOS/SZUCampusKeepalive"
 cp "$here/assets/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 cp "$here/campus_macos.py" "$here/platform_macos.py" "$here/desktop_macos.py" \
-   "$root/outputs/campus_core.py" "$root/outputs/campus_network.py" "$app/Contents/Resources/backend/"
+   "$root/common/campus_core.py" "$root/common/campus_network.py" "$app/Contents/Resources/backend/"
 cp -R "$here/web" "$app/Contents/Resources/backend/web"
 
-cat > "$app/Contents/Info.plist" <<'PLIST'
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -39,7 +40,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>CFBundleExecutable</key><string>SZUCampusKeepalive</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
@@ -50,4 +51,6 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 codesign --force --deep --sign - "$app" >/dev/null
+ditto -c -k --keepParent "$app" "$dist/szu-campus-keepalive-$version-macos.zip"
 echo "完成：$app"
+echo "安装包：$dist/szu-campus-keepalive-$version-macos.zip"

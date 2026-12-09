@@ -11,7 +11,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = 'a' * 40
-PACKAGE = 'szu-campus-keepalive-v2-windows.zip'
+VERSION = '9.8.7'
+PACKAGE = f'szu-campus-keepalive-{VERSION}-windows.zip'
 
 
 def fake_gh():
@@ -132,7 +133,7 @@ class PublishTests(unittest.TestCase):
         env = dict(os.environ, PUBLISH_TEST_STATE=self.state_path.as_posix(),
                    PUBLISH_TEST_PYTHON=Path(sys.executable).as_posix(),
                    PUBLISH_TEST_FILE=Path(__file__).resolve().as_posix(),
-                   GITHUB_SHA=SHA, GITHUB_REF_NAME='sub', GH_REPO='test/project', GH_TOKEN='fixture')
+                   GITHUB_SHA=SHA, GITHUB_REF_NAME='main', CAMPUS_VERSION=VERSION, GH_REPO='test/project', GH_TOKEN='fixture')
         prelude = 'gh() { "$PUBLISH_TEST_PYTHON" "$PUBLISH_TEST_FILE" --fake-gh "$@"; };\n'
         result = subprocess.run([self.bash, '-c', prelude + body], cwd=self.folder,
                                 env=env, capture_output=True, text=True, timeout=40)

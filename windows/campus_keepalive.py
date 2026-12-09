@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
+
+# Source checkout: the shared core lives in ../common (the EXE bundles it alongside).
+_COMMON = Path(__file__).resolve().parents[1] / 'common'
+if _COMMON.is_dir() and str(_COMMON) not in sys.path:
+    sys.path.insert(0, str(_COMMON))
 
 if __name__ == '__main__' and sys.argv[1:2] == ['--network-probe']:
     import campus_network
@@ -134,7 +140,7 @@ class CampusApp:
         outer.pack(fill='both', expand=True)
         header = ttk.Frame(outer)
         header.pack(fill='x', pady=(0, round(12 * scale)))
-        ttk.Label(header, text='校园网保活 · 版本1', font=('Microsoft YaHei UI', 19, 'bold')).pack(anchor='w')
+        ttk.Label(header, text=f'校园网保活 v{core.__version__}', font=('Microsoft YaHei UI', 19, 'bold')).pack(anchor='w')
         self.clock = tk.StringVar(value='系统时间：—')
         ttk.Label(header, textvariable=self.clock, style='Small.TLabel').pack(anchor='w', pady=(4, 0))
 

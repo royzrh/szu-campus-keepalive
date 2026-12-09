@@ -11,7 +11,7 @@ import tempfile
 import tkinter as tk
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1] / name) for name in ('windows', 'common')]
 import campus_core as core
 import campus_keepalive as gui
 import campus_tray as tray

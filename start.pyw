@@ -3,6 +3,7 @@ from pathlib import Path
 import runpy
 import sys
 
-app_dir = Path(__file__).resolve().parent / 'outputs'
-sys.path.insert(0, str(app_dir))
+root = Path(__file__).resolve().parent
+app_dir = root / 'windows'
+sys.path[:0] = [str(app_dir), str(root / 'common')]
 runpy.run_path(str(app_dir / 'campus_keepalive.py'), run_name='__main__')

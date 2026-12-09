@@ -19,7 +19,7 @@ import time
 from cryptography.fernet import Fernet, InvalidToken
 
 if not (Path(__file__).resolve().parent / 'campus_core.py').is_file():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 from campus_core import Settings
 
 APP_NAME = 'szu-campus-keepalive'

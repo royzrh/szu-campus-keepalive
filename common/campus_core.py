@@ -33,12 +33,14 @@ import urllib.request
 
 import campus_network as network
 
-APP_TITLE = '深圳大学校园网保活 · 版本1'
+__version__ = '1.0.0'
+APP_TITLE = f'深圳大学校园网保活 v{__version__}'
 DORM_BASE = 'http://172.30.255.42'
 TEACHING_BASE = 'https://net.szu.edu.cn'
 PORTAL_NAMES = {'teaching': '教学区 / 深澜', 'dorm': '宿舍区 / Dr.COM'}
+# Windows data and autostart live beside the EXE, or in windows/ for a source checkout.
 APP_DIR = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
-           else Path(__file__).resolve().parent)
+           else Path(__file__).resolve().parents[1] / 'windows')
 DEFAULT_DATA_DIR = APP_DIR / 'data'
 DATA_DIR = DEFAULT_DATA_DIR
 SETTINGS_FILE = DATA_DIR / 'settings.json'
@@ -57,7 +59,7 @@ def configure_data_dir(path=None):
     global DATA_DIR, SETTINGS_FILE, APP_TITLE
     DATA_DIR = Path(path).expanduser().resolve() if path is not None else DEFAULT_DATA_DIR
     SETTINGS_FILE = DATA_DIR / 'settings.json'
-    APP_TITLE = '深圳大学校园网保活 · 版本1' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
+    APP_TITLE = f'深圳大学校园网保活 v{__version__}' + (f'（独立配置 {profile_id()[:8]}）' if profile_id() else '')
     return DATA_DIR
 
 

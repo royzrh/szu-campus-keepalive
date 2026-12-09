@@ -17,7 +17,7 @@ import sys
 import time
 
 if not (Path(__file__).resolve().parent / 'campus_core.py').is_file():
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'outputs'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'common'))
 import campus_core as core
 
 OFFICIAL_GUIDE = 'https://www1.szu.edu.cn/nc/view.asp?id=639'
