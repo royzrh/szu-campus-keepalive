@@ -11,7 +11,7 @@
 | 版本1 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-windows) | 双击第一层的 `校园网保活-版本1.exe` |
 | 版本1 · Linux | [下载 Linux 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-linux) | 在解压目录运行 `sh start.sh` |
 | 版本2 · Windows | [下载 Windows 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version2-windows) | 双击第一层的 `校园网保活-版本2.exe` |
-| 版本1 macOS | 从源码构建，见 [macOS 使用说明](macos/README.md) | 在项目第一层运行 `sh start.sh`，打开生成的 `SZU 校园网保活.app` |
+| 版本1 macOS | [下载 macOS 包](https://github.com/xisusu-mutu/szu-campus-keepalive/releases/tag/version1-macos) | 解压后把 `SZU 校园网保活.app` 拖进“应用程序”，首次右键选“打开” |
 
 版本1使用浅色界面。版本2在相同保活功能上加入图片轮换，默认每15秒换一张，切换时渐隐渐明，也可以暂停或手动换图。
 
