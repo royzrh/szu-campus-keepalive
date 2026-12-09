@@ -72,6 +72,7 @@ jobs:
 
   macos_app:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -93,7 +94,13 @@ jobs:
 
   publish:
     needs: [offline, windows_app, macos_app]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    # GitHub's macOS runners are sometimes unavailable and the job gets cancelled; publish the
+    # other platforms anyway, but never after a failed test.
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.offline.result == 'success' && needs.windows_app.result == 'success' &&
+      needs.macos_app.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -114,6 +121,7 @@ jobs:
           name: windows-portable-app
           path: dist
       - uses: actions/download-artifact@v4
+        if: needs.macos_app.result == 'success'
         with:
           name: macos-app
           path: dist
