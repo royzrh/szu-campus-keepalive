@@ -15,7 +15,8 @@ tar -xzf "$work/tar/szu-campus-keepalive-$version-linux.tar.gz" -C "$pkg/opt/szu
 
 cat > "$pkg/usr/bin/szu-campus-keepalive" <<'EOF'
 #!/bin/sh
-exec sh /opt/szu-campus-keepalive/start.sh "$@"
+# Dependencies come from apt, so use the system Python, not one earlier on PATH.
+CAMPUS_PYTHON="${CAMPUS_PYTHON:-/usr/bin/python3}" exec sh /opt/szu-campus-keepalive/start.sh "$@"
 EOF
 chmod 755 "$pkg/usr/bin/szu-campus-keepalive"
 
