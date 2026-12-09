@@ -107,7 +107,10 @@ jobs:
           if-no-files-found: error
 
   macos_app:
-    runs-on: macos-latest
+    # macos-latest (Apple silicon) often waits 15 min for a runner and is then cancelled.
+    # build_app.sh compiles arm64 and x86_64 itself, so the Intel runner makes the same
+    # universal .dmg. GitHub keeps macos-15-intel until August 2027; switch back before then.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
