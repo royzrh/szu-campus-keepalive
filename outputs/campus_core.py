@@ -23,6 +23,7 @@ import re
 import socket
 import ssl
 import struct
+import zlib
 import subprocess
 import sys
 import threading
@@ -309,6 +310,15 @@ class HttpClient:
                 raw = response.read(1_000_001)
                 if len(raw) > 1_000_000:
                     raise PortalError('认证站点的响应过大，已停止解析。')
+                # The dormitory Dr.COM server gzips its scripts even when not asked to.
+                if 'gzip' in (response.headers.get('Content-Encoding') or '').lower() or raw[:2] == b'\x1f\x8b':
+                    try:
+                        inflater = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                        raw = inflater.decompress(raw, 1_000_001)
+                    except zlib.error:
+                        raise PortalError(f'认证站点返回的压缩数据无法解析：{safe_endpoint(url)}') from None
+                    if len(raw) > 1_000_000:
+                        raise PortalError('认证站点的响应过大，已停止解析。')
                 encoding = response.headers.get_content_charset()
                 if not encoding:
                     match = re.search(br'charset\s*=\s*["\x27]?([\w-]+)', raw[:5000], re.I)
@@ -545,6 +555,22 @@ class DormPortal:
         return result
 
 
+# The dormitory Dr.COM server sits in 172.30.0.0/16 and so do dormitory addresses;
+# teaching areas use other campus ranges. Both portals report the address they see.
+DORM_NETWORK = ipaddress.ip_network('172.30.0.0/16')
+
+
+def detect_area(ips) -> str:
+    for ip in ips:
+        try:
+            address = ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        if address.version == 4 and address.is_private:
+            return 'dorm' if address in DORM_NETWORK else 'teaching'
+    return ''
+
+
 class Engine:
     def __init__(self, portals=None, stop=None, notify=None, verification_wait=1):
         self.stop = stop or threading.Event()
@@ -569,13 +595,15 @@ class Engine:
         settings.validate()
         self.client.redactor.add(settings.password)
         selected = [p for p in self.portals if settings.mode == 'auto' or p.name == settings.mode]
-        available, online_records, problems = [], [], []
+        available, online_records, problems, seen_ips = [], [], [], []
         for portal in selected:
             self.check_cancel()
             self.notify(f'检查 {PORTAL_NAMES[portal.name]} 的在线状态…')
             try:
                 status = portal.status()
                 available.append(portal)
+                if status.ip:
+                    seen_ips.append(status.ip)
                 if status.online:
                     online_records.append(status)
             except Cancelled:
@@ -593,6 +621,11 @@ class Engine:
             return self.result(False, state, '未发现当前账号的在线记录。' if available else '两个认证入口均无法确认状态，请检查校园网连接。')
         if not settings.username or not settings.password:
             return self.result(False, 'needs_attention', '请输入并保存账号密码后再开始保活。')
+        area = detect_area(seen_ips)
+        if area:
+            # Try the area this device is in first; the other portal stays as a fallback.
+            available.sort(key=lambda portal: portal.name != area)
+            self.notify(f'识别为 {PORTAL_NAMES[area]}。')
         for portal in available:
             self.check_cancel()
             self.notify(f'尝试 {PORTAL_NAMES[portal.name]}：重新获取当前接入参数并登录…')
