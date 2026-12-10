@@ -242,6 +242,32 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_SSL_CONTEXT = None
+
+
+def ssl_context():
+    """Default TLS context; on macOS also trust the system keychain roots.
+
+    The python.org installer ships OpenSSL without any CA bundle until the user runs
+    "Install Certificates.command", so HTTPS to net.szu.edu.cn would fail verification.
+    """
+    global _SSL_CONTEXT
+    if _SSL_CONTEXT is None:
+        context = ssl.create_default_context()
+        if sys.platform == 'darwin':
+            for keychain in ('/System/Library/Keychains/SystemRootCertificates.keychain',
+                             '/Library/Keychains/System.keychain'):
+                try:
+                    pem = subprocess.run(['/usr/bin/security', 'find-certificate', '-a', '-p', keychain],
+                                         capture_output=True, text=True, timeout=10).stdout
+                    if 'BEGIN CERTIFICATE' in pem:
+                        context.load_verify_locations(cadata=pem)
+                except (OSError, subprocess.SubprocessError, ssl.SSLError, ValueError):
+                    pass
+        _SSL_CONTEXT = context
+    return _SSL_CONTEXT
+
+
 class HttpClient:
     """Capture only our own responses. Never save auth queries or cookies."""
     RESPONSE_FIELDS = {
@@ -258,7 +284,7 @@ class HttpClient:
         self.captures = []
         self.opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}), SafeRedirect(),
-            urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+            urllib.request.HTTPSHandler(context=ssl_context()),
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def check_cancel(self):
@@ -302,7 +328,13 @@ class HttpClient:
         except urllib.error.HTTPError as exc:
             self.capture(url, {'error': f'HTTP {exc.code}'}, exc.code)
             raise PortalError(f'认证接口返回 HTTP {exc.code}：{safe_endpoint(url)}') from None
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                self.capture(url, {'error': '证书校验失败'})
+                raise PortalError(f'证书校验失败：{safe_endpoint(url)}（{exc.reason.verify_message}）') from None
+            self.capture(url, {'error': '连接失败或超时'})
+            raise PortalError(f'连接失败或超时：{safe_endpoint(url)}（检查校园网连接）') from None
+        except (TimeoutError, OSError, ValueError):
             self.capture(url, {'error': '连接失败或超时'})
             raise PortalError(f'连接失败或超时：{safe_endpoint(url)}（检查校园网连接）') from None
 
